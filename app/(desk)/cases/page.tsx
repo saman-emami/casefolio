@@ -23,8 +23,7 @@ export default async function CasesPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">In motion</p>
-      <h1 className="mt-2 font-serif text-4xl">Cases</h1>
+      <h1 className="text-4xl">Cases</h1>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
         A case is one journey of a form: parts filled, signatures in order, then a seal.
       </p>
@@ -38,9 +37,9 @@ export default async function CasesPage({
           const total = form?.sections.length ?? 0;
           return (
             <li key={file.id}>
-              <Link href={`/cases/${file.id}`} className="flex flex-wrap items-center justify-between gap-4 py-5">
+              <Link href={`/cases/${file.id}`} className="fine-hover -mx-3 flex flex-wrap items-center justify-between gap-4 rounded-md px-3 py-5">
                 <span>
-                  <span className="block font-serif text-2xl">{file.title}</span>
+                  <span className="block text-2xl">{file.title}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">
                     {form?.title} · {done} of {total} sections · {formatWhen(file.updatedAt)}
                   </span>

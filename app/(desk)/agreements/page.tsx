@@ -40,8 +40,7 @@ export default async function AgreementsPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Between offices</p>
-      <h1 className="mt-2 font-serif text-4xl">Agreements</h1>
+      <h1 className="text-4xl">Agreements</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         Two offices can join the databases their forms have already built. They name the fields, both sides
         accept, and only sealed rows cross. Anything not named stays where it was collected.
@@ -58,7 +57,7 @@ export default async function AgreementsPage({
           return (
             <li key={agreement.id} className="py-5">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="font-serif text-2xl">{partner?.name}</h2>
+                <h2 className="text-2xl">{partner?.name}</h2>
                 <StatusPill status={agreement.status} />
               </div>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed">{agreement.purpose}</p>

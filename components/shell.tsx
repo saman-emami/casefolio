@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { LogOut } from "lucide-react";
 import { logout } from "@/lib/actions";
 import { getSession } from "@/lib/session";
 import { DeskNav } from "./desk-nav";
 import { SubmitButton } from "./submit-button";
+import { Wordmark } from "./wordmark";
 
 export async function Shell({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -13,26 +15,25 @@ export async function Shell({ children }: { children: React.ReactNode }) {
     redirect(`/login?next=${encodeURIComponent(path)}`);
   }
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[232px_1fr]">
-      <aside className="no-print bg-[#221f1b] text-[#f6f1e8] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
-        <div className="flex items-end justify-between px-5 pt-5 pb-4 md:block">
-          <Link href="/" className="font-serif text-[1.7rem] leading-none italic">
-            Casefolio
-          </Link>
-          <p className="mt-2 max-w-44 text-xs leading-snug text-[#cfc6b8]">{session.org.name}</p>
+    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+      <aside className="no-print border-b border-border bg-background md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-b-0">
+        <div className="px-4 pt-4 pb-3">
+          <Wordmark href="/dashboard" />
+          <p className="mt-2 text-xs leading-snug text-muted-foreground">{session.org.name}</p>
         </div>
         <DeskNav />
-        <div className="mt-4 border-t border-white/10 px-5 py-4 md:mt-auto">
+        <div className="mt-3 border-t border-border px-4 py-4 md:mt-auto">
           <p className="text-sm">{session.user.name}</p>
-          <p className="text-xs text-[#cfc6b8]">
+          <p className="text-xs text-muted-foreground">
             {session.user.title}
             {session.user.nationalId ? " · Identity checked" : ""}
           </p>
           <form action={logout} className="mt-3">
             <SubmitButton
               variant="ghost"
-              className="h-8 px-0 whitespace-nowrap text-[#cfc6b8] hover:bg-transparent hover:text-white"
+              className="h-8 gap-2 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
             >
+              <LogOut className="size-3.5" strokeWidth={1.75} />
               Sign out
             </SubmitButton>
           </form>

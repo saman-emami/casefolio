@@ -26,8 +26,7 @@ export default async function FormsPage({
     <div className="mx-auto max-w-5xl">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Design</p>
-          <h1 className="mt-2 font-serif text-4xl">Forms</h1>
+          <h1 className="text-4xl">Forms</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
             A form is a sequence of parts, each written by a named role, then a sequence of signatures.
           </p>
@@ -45,7 +44,7 @@ export default async function FormsPage({
         {forms.map((form) => (
           <li key={form.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
             <div>
-              <Link href={`/forms/${form.id}`} className="font-serif text-2xl">
+              <Link href={`/forms/${form.id}`} className="text-2xl">
                 {form.title}
               </Link>
               <p className="mt-1 text-sm text-muted-foreground">

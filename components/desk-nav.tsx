@@ -2,36 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Archive, FileText, FolderOpen, Handshake, LayoutDashboard, Waypoints } from "lucide-react";
 
 const links = [
-  { href: "/dashboard", label: "Overview", n: "01" },
-  { href: "/forms", label: "Forms", n: "02" },
-  { href: "/cases", label: "Cases", n: "03" },
-  { href: "/records", label: "Records", n: "04" },
-  { href: "/agreements", label: "Agreements", n: "05" },
-  { href: "/network", label: "Network", n: "06" },
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/forms", label: "Forms", icon: FileText },
+  { href: "/cases", label: "Cases", icon: FolderOpen },
+  { href: "/records", label: "Records", icon: Archive },
+  { href: "/agreements", label: "Agreements", icon: Handshake },
+  { href: "/network", label: "Network", icon: Waypoints },
 ];
 
 export function DeskNav() {
   const path = usePathname();
   return (
-    <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:px-3 md:pb-0">
+    <nav className="flex flex-wrap gap-1 px-3 pb-3 md:flex-col md:flex-nowrap md:px-3 md:pb-0">
       {links.map((link) => {
         const active =
           link.href === "/dashboard"
             ? path === link.href
             : path === link.href || path.startsWith(`${link.href}/`);
+        const Icon = link.icon;
         return (
           <Link
             key={link.href}
             href={link.href}
-            className={`flex items-baseline gap-3 rounded-lg px-3 py-2 text-sm whitespace-nowrap ${
-              active ? "bg-white/10 text-[#f6f1e8]" : "text-[#cfc6b8] hover:bg-white/5 hover:text-[#f6f1e8]"
+            className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors duration-150 ${
+              active ? "bg-white/8 text-foreground" : "text-muted-foreground fine-hover"
             }`}
           >
-            <span className={`w-6 font-mono text-[10px] ${active ? "text-[#e7a097]" : "text-[#8d8478]"}`}>
-              {link.n}
-            </span>
+            <Icon className="size-4 shrink-0" strokeWidth={1.75} />
             {link.label}
           </Link>
         );

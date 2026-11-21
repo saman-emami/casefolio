@@ -57,7 +57,7 @@ export default async function CasePage({
       type: "svg",
       margin: 0,
       width: 132,
-      color: { dark: "#221f1b", light: "#00000000" },
+      color: { dark: "#ededed", light: "#00000000" },
     });
   }
 
@@ -70,20 +70,19 @@ export default async function CasePage({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">{form.title}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="font-serif text-4xl tracking-tight">{file.title}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-4xl tracking-tight">{file.title}</h1>
         <StatusPill status={file.status} />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        Opened by {who(file.createdBy)}.{" "}
+        {form.title}. Opened by {who(file.createdBy)}.{" "}
         {session.user.role === "admin"
           ? "You can sign for this office."
           : "You can read and fill. Signatures are reserved for an administrator."}
       </p>
       <ErrorNote message={error} />
       {file.status === "returned" && returned ? (
-        <p className="mb-6 rounded-lg bg-[#f6e2dc] px-4 py-3 text-sm text-[#8c2f2a]">
+        <p className="mb-6 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           Returned by {who(returned.actorId)}: {returned.detail}
         </p>
       ) : null}
@@ -92,7 +91,8 @@ export default async function CasePage({
         <section className="mt-8 grid gap-6 rounded-xl bg-card p-5 ring-1 ring-foreground/10 sm:grid-cols-[132px_1fr] sm:items-center">
           <div dangerouslySetInnerHTML={{ __html: qr }} />
           <div>
-            <p className="text-xs tracking-[0.16em] text-[#1f4a40] uppercase">
+            <p className={`flex items-center gap-2 text-sm ${check?.intact ? "text-success" : "text-destructive"}`}>
+              <span className="size-1.5 rounded-full bg-current" />
               {check?.intact ? "Seal intact" : "Seal broken"}
             </p>
             <p className="mt-1 font-mono text-lg">{file.seal.code}</p>
@@ -113,8 +113,8 @@ export default async function CasePage({
           const invite = db.invites.find((item) => item.caseId === file.id && item.sectionId === section.id);
           return (
             <li key={section.id} className="border-t border-border py-6">
-              <p className="font-mono text-[11px] text-[#8c2f2a]">Part {index + 1} · {section.filledBy}</p>
-              <h2 className="mt-1 font-serif text-2xl">{section.title}</h2>
+              <p className="text-xs text-muted-foreground">Part {index + 1} · {section.filledBy}</p>
+              <h2 className="mt-1 text-2xl">{section.title}</h2>
               {section.description ? (
                 <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>
               ) : null}
@@ -171,14 +171,20 @@ export default async function CasePage({
       ) : null}
 
       <section className="border-t border-border py-6">
-        <h2 className="font-serif text-2xl">Approval</h2>
+        <h2 className="text-2xl">Approval</h2>
         <ol className="mt-4 space-y-5">
           {sortedApprovers(form).map((step, index) => {
             const approval = file.approvals.find((item) => item.stepId === step.id);
             const current = file.status === "approving" && pending?.id === step.id;
             return (
               <li key={step.id} className="grid grid-cols-[auto_1fr] gap-4">
-                <span className="font-serif text-2xl text-[#8c2f2a]">{index + 1}</span>
+                <span
+                  className={`grid size-7 place-items-center rounded-full border text-xs tabular-nums ${
+                    approval ? "border-success/50 text-success" : current ? "border-foreground text-foreground" : "border-border text-muted-foreground"
+                  }`}
+                >
+                  {index + 1}
+                </span>
                 <div>
                   <p className="font-medium">{step.role}</p>
                   {approval ? (
@@ -232,7 +238,7 @@ export default async function CasePage({
       </section>
 
       <section className="border-t border-border py-6">
-        <h2 className="font-serif text-2xl">History</h2>
+        <h2 className="text-2xl">History</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           The seal covers the answers and the signatures. This list is the story around them.
         </p>

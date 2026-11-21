@@ -31,8 +31,7 @@ export default async function NetworkPage({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Connected records</p>
-      <h1 className="mt-2 font-serif text-4xl">Network</h1>
+      <h1 className="text-4xl">Network</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         This is the larger database: your partners&apos; sealed rows, limited to the fields you both named.
         Opening this page is written into the access log the other office can see.
@@ -53,7 +52,7 @@ export default async function NetworkPage({
         <div className="mt-10 space-y-12">
           {blocks.map((block) => (
             <section key={block.agreement.id}>
-              <h2 className="font-serif text-3xl">{block.partnerName}</h2>
+              <h2 className="text-3xl">{block.partnerName}</h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{block.purpose}</p>
               {block.outbound.length ? (
                 <div className="mt-4 text-sm">
@@ -72,7 +71,7 @@ export default async function NetworkPage({
               ) : (
                 block.inbound.map((dataset) => (
                   <div key={dataset.formTitle} className="mt-6">
-                    <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+                    <p className="text-sm text-muted-foreground">
                       {dataset.sourceOrg} · {dataset.formTitle}
                     </p>
                     {dataset.rows.length === 0 ? (
@@ -111,7 +110,7 @@ export default async function NetworkPage({
       )}
 
       <section className="mt-14 border-t border-border pt-6">
-        <h2 className="font-serif text-2xl">Who has looked</h2>
+        <h2 className="text-2xl">Who has looked</h2>
         <ul className="mt-4 space-y-2 text-sm">
           {log.map((event) => (
             <li key={event.id} className="grid gap-1 sm:grid-cols-[170px_1fr]">

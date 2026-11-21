@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { readDb } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
@@ -39,11 +40,10 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">{session.org.sector}</p>
-      <h1 className="mt-2 font-serif text-4xl tracking-tight md:text-5xl">{session.org.name}</h1>
+      <h1 className="text-4xl md:text-5xl">{session.org.name}</h1>
       <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
-        {session.user.name}, {session.user.title.toLowerCase()}. Cases stay in this office until an agreement
-        says otherwise.
+        {session.org.sector}. {session.user.name}, {session.user.title.toLowerCase()}. Cases stay in this office
+        until an agreement says otherwise.
       </p>
 
       <dl className="mt-8 grid overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4">
@@ -52,8 +52,8 @@ export default async function DashboardPage() {
             key={label}
             className={`px-5 py-4 ${index < stats.length - 1 ? "border-b sm:border-b-0 sm:border-r border-border" : ""} ${index === 1 ? "lg:border-r" : ""}`}
           >
-            <dt className="text-xs tracking-wide text-muted-foreground uppercase">{label}</dt>
-            <dd className="mt-2 font-serif text-4xl">{value}</dd>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-2 text-3xl tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -61,24 +61,25 @@ export default async function DashboardPage() {
       {incoming.length ? (
         <Link
           href="/agreements"
-          className="mt-6 block rounded-xl bg-[#f3e6cb] px-5 py-4 text-sm text-[#6d5014]"
+          className="mt-6 flex items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-warning"
         >
           {incoming.length === 1
             ? "Another office wants to connect records with you."
             : `${incoming.length} offices want to connect records with you.`}{" "}
           Review the agreement.
+          <ArrowUpRight className="size-4 shrink-0" strokeWidth={1.75} />
         </Link>
       ) : null}
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1.2fr_0.8fr]">
         <section>
-          <h2 className="font-serif text-2xl">Recent cases</h2>
+          <h2 className="text-2xl">Recent cases</h2>
           <ul className="mt-4 divide-y divide-border">
             {mine.slice(0, 6).map((file) => {
               const form = db.forms.find((item) => item.id === file.formId);
               return (
                 <li key={file.id}>
-                  <Link href={`/cases/${file.id}`} className="flex items-baseline justify-between gap-4 py-3">
+                  <Link href={`/cases/${file.id}`} className="fine-hover -mx-3 flex items-baseline justify-between gap-4 rounded-md px-3 py-3">
                     <span>
                       <span className="block">{file.title}</span>
                       <span className="text-xs text-muted-foreground">{form?.title}</span>
@@ -96,7 +97,7 @@ export default async function DashboardPage() {
           </ul>
         </section>
         <section>
-          <h2 className="font-serif text-2xl">Next signature</h2>
+          <h2 className="text-2xl">Next signature</h2>
           <ul className="mt-4 space-y-3">
             {approving.map((file) => {
               const form = db.forms.find((item) => item.id === file.formId);
@@ -118,7 +119,7 @@ export default async function DashboardPage() {
           </ul>
           {elsewhere.length ? (
             <div className="mt-8">
-              <h2 className="font-serif text-2xl">Parts you filled elsewhere</h2>
+              <h2 className="text-2xl">Parts you filled elsewhere</h2>
               <ul className="mt-3 space-y-3 text-sm">
                 {elsewhere.map((file) => (
                   <li key={file.id}>

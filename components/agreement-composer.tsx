@@ -85,7 +85,7 @@ export function AgreementComposer({
 
   return (
     <div className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
-      <h2 className="font-serif text-2xl">Propose an agreement</h2>
+      <h2 className="text-2xl">Propose an agreement</h2>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{summary}</p>
       <div className="mt-5 grid gap-4 md:grid-cols-2">
         <label className="grid gap-1.5 text-sm">

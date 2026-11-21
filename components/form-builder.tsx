@@ -83,12 +83,11 @@ export function FormBuilder({ initial }: { initial: Editor }) {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Form</p>
-      <div className="mt-3 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+      <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
         <Input
           value={form.title}
           onChange={(event) => setForm({ ...form, title: event.target.value })}
-          className="h-12 border-0 bg-transparent px-0 font-serif text-4xl shadow-none focus-visible:ring-0"
+          className="h-12 border-0 bg-transparent px-0 text-4xl tracking-[-0.04em] shadow-none focus-visible:ring-0"
           aria-label="Form title"
         />
         <div className="no-print flex gap-2">
@@ -108,7 +107,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
       />
       <div className="mt-4 flex items-center gap-3 text-sm text-muted-foreground">
         <span>{form.status === "published" ? "Published" : "Draft"}</span>
-        {saved ? <span className="text-[#1f4a40]">{saved}</span> : null}
+        {saved ? <span className="text-success">{saved}</span> : null}
       </div>
       <ErrorNote message={error} />
 
@@ -117,7 +116,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
           {form.sections.map((section, index) => (
             <section key={section.id} className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-mono text-[11px] text-[#8c2f2a]">Part {index + 1}</p>
+                <p className="text-xs text-muted-foreground">Part {index + 1}</p>
                 <div className="flex gap-1">
                   <Button type="button" variant="ghost" className="h-7 px-2" onClick={() => setForm({ ...form, sections: move(form.sections, index, -1) })}>
                     Up
@@ -128,7 +127,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-7 px-2 text-[#8c2f2a]"
+                    className="h-7 px-2 text-destructive"
                     onClick={() => {
                       if (form.sections.length === 1) return;
                       setForm({ ...form, sections: form.sections.filter((item) => item.id !== section.id) });
@@ -189,7 +188,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                       </label>
                       <button
                         type="button"
-                        className="text-xs text-[#8c2f2a]"
+                        className="text-xs text-destructive"
                         onClick={() => {
                           if (section.fields.length === 1) return;
                           patchSection(section.id, {
@@ -256,15 +255,15 @@ export function FormBuilder({ initial }: { initial: Editor }) {
           </Button>
         </div>
 
-        <aside className="rounded-xl bg-[#221f1b] p-5 text-[#f6f1e8] lg:sticky lg:top-6">
-          <p className="text-xs tracking-[0.16em] text-[#e7a097] uppercase">Then they sign</p>
-          <p className="mt-2 text-sm leading-relaxed text-[#cfc6b8]">
+        <aside className="rounded-xl border border-border bg-card p-5 lg:sticky lg:top-6">
+          <h2 className="text-base">Signatures</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Approvers are told in this order. The file seals itself after the last signature.
           </p>
           <ol className="mt-5 space-y-3">
             {form.approvers.map((step, index) => (
               <li key={step.id} className="flex items-center gap-2">
-                <span className="w-5 font-serif text-lg text-[#e7a097]">{index + 1}</span>
+                <span className="w-5 text-center text-xs text-muted-foreground tabular-nums">{index + 1}</span>
                 <Input
                   value={step.role}
                   onChange={(event) =>
@@ -275,7 +274,6 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                       ),
                     })
                   }
-                  className="border-white/15 bg-white/5 text-[#f6f1e8]"
                 />
               </li>
             ))}
@@ -297,7 +295,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
             <Button
               type="button"
               variant="ghost"
-              className="h-8 text-[#cfc6b8] hover:bg-white/10 hover:text-white"
+              className="h-8 text-muted-foreground"
               onClick={() => {
                 if (form.approvers.length === 1) return;
                 setForm({ ...form, approvers: form.approvers.slice(0, -1) });

@@ -34,16 +34,15 @@ export default async function FillPage({
 
   return (
     <div className="mx-auto max-w-xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">{org?.name}</p>
-      <h1 className="mt-2 font-serif text-4xl">{section.title}</h1>
+      <h1 className="text-4xl">{section.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-        {file.title}. You are filling the {section.filledBy.toLowerCase()} part. The rest of the file stays with{" "}
-        {org?.name}. Your signature on this account is {session.user.name}
+        {file.title}, kept by {org?.name}. You are filling the {section.filledBy.toLowerCase()} part. The rest of
+        the file stays with that office. Your signature on this account is {session.user.name}
         {session.user.nationalId ? `, identity ${session.user.nationalId}` : ""}.
       </p>
       <ErrorNote message={error} />
       {done ? (
-        <p className="mb-6 rounded-lg bg-[#e5efe9] px-4 py-3 text-sm text-[#1f4a40]">
+        <p className="mb-6 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
           Your part is in the file. You can close this page.
           {file.seal ? (
             <>

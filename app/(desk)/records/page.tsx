@@ -16,8 +16,7 @@ export default async function RecordsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <p className="text-xs tracking-[0.16em] text-muted-foreground uppercase">Your database</p>
-      <h1 className="mt-2 font-serif text-4xl">Records</h1>
+      <h1 className="text-4xl">Records</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         A sealed case becomes a row. Nothing here is shared until an agreement names the fields.
       </p>
@@ -48,7 +47,7 @@ export default async function RecordsPage() {
                 ) : (
                   <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
                     <table className="w-full min-w-[720px] text-left text-sm">
-                      <thead className="text-xs tracking-wide text-muted-foreground uppercase">
+                      <thead className="text-xs text-muted-foreground">
                         <tr>
                           <th className="px-4 py-3 font-medium">Case</th>
                           <th className="px-4 py-3 font-medium">Sealed</th>
