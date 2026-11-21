@@ -36,15 +36,15 @@ export function statusLabel(status: string) {
 
 export function caseStatusTone(status: CaseStatus | string) {
   if (status === "sealed" || status === "active" || status === "published") {
-    return "bg-[#1f4a40] text-[#f4efe6]";
+    return "bg-success/15 text-success";
   }
   if (status === "approving" || status === "proposed") {
-    return "bg-[#f3e6cb] text-[#6d5014]";
+    return "bg-warning/15 text-warning";
   }
   if (status === "returned" || status === "declined" || status === "revoked") {
-    return "bg-[#f6e2dc] text-[#8c2f2a]";
+    return "bg-destructive/15 text-destructive";
   }
-  return "bg-secondary text-foreground";
+  return "bg-white/8 text-foreground";
 }
 
 export function directionLabel(direction: string) {

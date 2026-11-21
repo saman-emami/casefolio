@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
+import { MarketingHeader } from "@/components/marketing";
 import { readDb } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
 import { origin } from "@/lib/origin";
@@ -22,21 +22,20 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
     type: "svg",
     margin: 0,
     width: 120,
-    color: { dark: "#221f1b", light: "#00000000" },
+    color: { dark: "#ededed", light: "#00000000" },
   });
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col px-6 py-12">
-      <Link href="/" className="font-serif text-3xl italic">
-        Casefolio
-      </Link>
-      <article className="mt-10 rounded-xl bg-card p-6 ring-1 ring-foreground/10">
+    <div className="min-h-screen">
+      <MarketingHeader />
+      <article className="mx-auto mt-10 w-full max-w-xl rounded-xl border border-border bg-card p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className={`text-xs tracking-[0.16em] uppercase ${check?.intact ? "text-[#1f4a40]" : "text-[#8c2f2a]"}`}>
+            <p className={`flex items-center gap-2 text-sm ${check?.intact ? "text-success" : "text-destructive"}`}>
+              <span className="size-1.5 rounded-full bg-current" />
               {check?.intact ? "Genuine" : "Altered since it was sealed"}
             </p>
-            <h1 className="mt-2 font-serif text-3xl">{file.title}</h1>
+            <h1 className="mt-3 text-3xl">{file.title}</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {form?.title} · {org?.name}
               {org?.city ? `, ${org.city}` : ""}
@@ -58,7 +57,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
             <dd className="max-w-[16rem] truncate font-mono text-xs">{file.seal.hash}</dd>
           </div>
         </dl>
-        <h2 className="mt-6 font-serif text-xl">Signatures</h2>
+        <h2 className="mt-6 text-xl">Signatures</h2>
         <ol className="mt-2 space-y-2 text-sm">
           {form
             ? sortedApprovers(form).map((step) => {
