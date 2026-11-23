@@ -22,7 +22,7 @@ export default async function CasesPage({
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <h1 className="text-4xl">Cases</h1>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
         A case is one journey of a form: parts filled, signatures in order, then a seal.

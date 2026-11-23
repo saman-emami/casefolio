@@ -30,7 +30,7 @@ export default async function NetworkPage({
     .reverse();
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <h1 className="text-4xl">Network</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         This is the larger database: your partners&apos; sealed rows, limited to the fields you both named.

@@ -39,7 +39,7 @@ export default async function AgreementsPage({
     }));
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <h1 className="text-4xl">Agreements</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         Two offices can join the databases their forms have already built. They name the fields, both sides

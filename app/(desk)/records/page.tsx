@@ -15,7 +15,7 @@ export default async function RecordsPage() {
   const forms = db.forms.filter((form) => form.orgId === session.org.id);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <h1 className="text-4xl">Records</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         A sealed case becomes a row. Nothing here is shared until an agreement names the fields.
@@ -23,8 +23,8 @@ export default async function RecordsPage() {
       {forms.length === 0 ? (
         <p className="mt-8 text-sm text-muted-foreground">Design a form first. Rows appear after a case is sealed.</p>
       ) : (
-        <Tabs defaultValue={forms[0].id} className="mt-8">
-          <TabsList>
+        <Tabs defaultValue={forms[0].id} className="mt-8 w-full min-w-0">
+          <TabsList className="max-w-full overflow-x-auto">
             {forms.map((form) => (
               <TabsTrigger key={form.id} value={form.id}>
                 {form.title}
@@ -41,11 +41,11 @@ export default async function RecordsPage() {
               (file) => file.formId === form.id && file.orgId === session.org.id && file.status === "sealed",
             );
             return (
-              <TabsContent key={form.id} value={form.id} className="mt-4">
+              <TabsContent key={form.id} value={form.id} className="mt-4 min-w-0">
                 {rows.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No sealed rows for this form yet.</p>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
+                  <div className="w-full min-w-0 overflow-x-auto rounded-xl bg-card ring-1 ring-foreground/10">
                     <table className="w-full min-w-[720px] text-left text-sm">
                       <thead className="text-xs text-muted-foreground">
                         <tr>
@@ -64,7 +64,7 @@ export default async function RecordsPage() {
                       <tbody>
                         {rows.map((file) => (
                           <tr key={file.id} className="border-t border-border">
-                            <td className="px-4 py-3">
+                            <td className="px-4 py-3 whitespace-nowrap">
                               <Link href={`/cases/${file.id}`} className="underline">
                                 {file.title}
                               </Link>
