@@ -10,7 +10,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ErrorNote } from "./error-note";
-import { Mark } from "./mark";
 
 const pilots = [
   ["Amira", "amira@northbridge.edu"],
@@ -18,6 +17,27 @@ const pilots = [
   ["Sara", "sara@stlinden.org"],
   ["Nima", "nima@kish.example"],
 ] as const;
+
+function FileThenSeal() {
+  return (
+    <div className="sign-story relative h-14 w-40" aria-hidden="true">
+      <span className="sign-line top-1 w-full" data-beat="1" />
+      <span className="sign-line top-6 w-4/5" data-beat="2" />
+      <span className="sign-line top-11 w-[58%]" data-beat="3" />
+      <svg className="sign-seal absolute top-7 right-0 size-7" viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="10" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path
+          d="M9.6 14.2 12.4 17 18.5 11"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
+}
 
 export function LoginForm({
   next,
@@ -79,9 +99,9 @@ export function LoginForm({
               </FieldDescription>
             </FieldGroup>
           </form>
-          <div className="relative hidden flex-col items-center justify-center gap-6 bg-muted p-10 text-center md:flex">
-            <Mark className="size-16 text-foreground" />
-            <div className="max-w-xs">
+          <div className="relative hidden flex-col items-center justify-center gap-8 bg-muted px-8 py-10 text-center md:flex">
+            <FileThenSeal />
+            <div className="max-w-[16rem]">
               <p className="text-lg font-medium tracking-tight">A file, then a seal.</p>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 Several people fill one case. Approvers sign in order. The last signature seals the record.

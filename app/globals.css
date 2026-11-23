@@ -514,6 +514,46 @@
   }
 }
 
+.sign-line {
+  position: absolute;
+  left: 0;
+  height: 1px;
+  background: var(--foreground);
+  transform-origin: left center;
+  transform: scaleX(0.45);
+  opacity: 0.2;
+  animation: sign-line 460ms var(--ease-out) forwards;
+}
+.sign-line[data-beat="1"] {
+  animation-delay: 160ms;
+}
+.sign-line[data-beat="2"] {
+  animation-delay: 520ms;
+}
+.sign-line[data-beat="3"] {
+  animation-delay: 880ms;
+}
+.sign-seal {
+  color: var(--success);
+  opacity: 0;
+  transform: scale(0.94);
+  animation: sign-seal 420ms var(--ease-out) 1320ms forwards;
+}
+
+@keyframes sign-line {
+  to {
+    opacity: 0.7;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sign-seal {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .enter {
   animation: enter 680ms var(--ease-out) both;
 }
@@ -586,6 +626,18 @@
   .enter-4,
   .status-live {
     animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .sign-line {
+    animation: none;
+    opacity: 0.7;
+    transform: none;
+  }
+  .sign-seal {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
   .hero-paper {
     transition: opacity 200ms var(--ease-out), border-color 200ms ease;
