@@ -172,14 +172,346 @@
 
 .hero-glow {
   position: absolute;
+  top: 46%;
+  left: 50%;
   width: 460px;
   height: 460px;
+  margin-top: -230px;
+  margin-left: -230px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgb(255 255 255 / 0.95) 0%, rgb(255 255 255 / 0.28) 18%, rgb(255 255 255 / 0.06) 42%, transparent 68%);
-  opacity: 0.8;
+  background: radial-gradient(circle, rgb(23 138 78 / 0.22) 0%, rgb(0 0 0 / 0.04) 28%, transparent 68%);
+  opacity: 0.85;
   animation: glow-breathe 7s var(--ease-in-out) infinite;
   transition: transform 220ms var(--ease-out);
   will-change: transform, opacity;
+}
+
+.dark .hero-glow {
+  background: radial-gradient(circle, rgb(62 207 142 / 0.32) 0%, rgb(62 207 142 / 0.08) 36%, transparent 70%);
+}
+
+.hero-stage {
+  perspective: 1200px;
+}
+
+.hero-fit,
+.hero-rig,
+.hero-slot,
+.hero-float,
+.hero-paper {
+  transform-style: preserve-3d;
+}
+
+.hero-float {
+  animation: hero-drift-residence 6.2s var(--ease-in-out) infinite;
+}
+.hero-slot[data-id="enrollment"] .hero-float {
+  animation-name: hero-drift-enrollment;
+  animation-duration: 7s;
+  animation-delay: -2.4s;
+}
+.hero-slot[data-id="case"] .hero-float {
+  animation-name: hero-drift-case;
+  animation-duration: 5.6s;
+  animation-delay: -1.6s;
+}
+.hero-stage[data-density="compact"] .hero-float {
+  animation-name: hero-drift-residence-compact;
+}
+.hero-stage[data-density="compact"] .hero-slot[data-id="enrollment"] .hero-float {
+  animation-name: hero-drift-enrollment-compact;
+}
+.hero-stage[data-density="compact"] .hero-slot[data-id="case"] .hero-float {
+  animation-name: hero-drift-case-compact;
+}
+.hero-slot:has([data-hot="true"], [data-dragging="true"]) .hero-float,
+.hero-stage[data-paused="true"] .hero-float {
+  animation-play-state: paused;
+}
+
+@keyframes hero-drift-residence {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  50% {
+    transform: translate3d(-34px, -28px, 56px) rotateZ(-6deg);
+  }
+}
+
+@keyframes hero-drift-enrollment {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  50% {
+    transform: translate3d(36px, -22px, 48px) rotateZ(6deg);
+  }
+}
+
+@keyframes hero-drift-case {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg);
+  }
+  50% {
+    transform: translate3d(0, -20px, 90px) rotateX(8deg);
+  }
+}
+
+@keyframes hero-drift-residence-compact {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  50% {
+    transform: translate3d(-16px, -14px, 28px) rotateZ(-4deg);
+  }
+}
+
+@keyframes hero-drift-enrollment-compact {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  50% {
+    transform: translate3d(16px, -12px, 24px) rotateZ(4deg);
+  }
+}
+
+@keyframes hero-drift-case-compact {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 40px) rotateX(5deg);
+  }
+}
+
+.hero-fit {
+  transform-origin: center center;
+}
+
+.hero-rig {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.hero-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.hero-slot[data-id="residence"] {
+  transform: translate3d(-148px, -124px, -40px);
+}
+.hero-slot[data-id="enrollment"] {
+  transform: translate3d(150px, -96px, -16px);
+}
+.hero-slot[data-id="case"] {
+  transform: translate3d(4px, 124px, 68px);
+}
+
+.hero-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 188px;
+  padding: 14px 14px 12px;
+  transform: translate(-50%, -50%);
+  user-select: none;
+  touch-action: pan-y;
+  transition:
+    transform 280ms var(--ease-out),
+    opacity 200ms var(--ease-out),
+    border-color 200ms ease;
+}
+
+.hero-paper[data-id="residence"] {
+  transform: translate(-50%, -50%) rotateX(8deg) rotateY(18deg) rotateZ(-2deg);
+}
+.hero-paper[data-id="enrollment"] {
+  transform: translate(-50%, -50%) rotateX(8deg) rotateY(-16deg) rotateZ(2deg);
+}
+.hero-paper[data-id="case"] {
+  width: 196px;
+  transform: translate(-50%, -50%) rotateX(4deg) rotateY(-2deg);
+}
+
+.hero-stage[data-density="compact"] .hero-paper {
+  width: 156px;
+  padding: 10px 10px 8px;
+}
+.hero-stage[data-density="compact"] .hero-paper[data-id="case"] {
+  width: 170px;
+}
+.hero-stage[data-density="compact"] .hero-paper[data-id="residence"] {
+  transform: translate(-50%, -50%) rotateX(4deg) rotateY(8deg);
+}
+.hero-stage[data-density="compact"] .hero-paper[data-id="enrollment"] {
+  transform: translate(-50%, -50%) rotateX(4deg) rotateY(-8deg);
+}
+.hero-stage[data-density="compact"] .hero-paper[data-id="case"] {
+  transform: translate(-50%, -50%) rotateX(3deg) rotateY(0deg);
+}
+
+.hero-paper[data-hot="true"],
+.hero-paper[data-dragging="true"],
+.hero-stage[data-density="compact"] .hero-paper[data-hot="true"],
+.hero-stage[data-density="compact"] .hero-paper[data-dragging="true"] {
+  transform: translate(-50%, -50%) rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateZ(16px);
+}
+
+.hero-stage[data-field="name"] [data-field="name"],
+.hero-stage[data-field="id"] [data-field="id"] {
+  background: color-mix(in oklab, var(--success) 14%, transparent);
+}
+
+.hero-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #e4e4e4;
+  transform: translateZ(-8px);
+}
+
+.dark .hero-paper::before {
+  background: #141414;
+}
+
+.hero-stage[data-hot="true"] .hero-paper[data-hot="false"] {
+  opacity: 0.42;
+}
+
+.hero-paper[data-hot="true"] {
+  border-color: color-mix(in oklab, var(--success) 70%, var(--border));
+}
+
+.hero-paper:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 3px;
+}
+
+.hero-port {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border: 1px solid color-mix(in oklab, var(--success) 75%, transparent);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 0 0 3px var(--card);
+}
+
+.hero-paper[data-id="residence"] .hero-port {
+  right: -17px;
+}
+.hero-paper[data-id="enrollment"] .hero-port {
+  left: -17px;
+}
+.hero-entry {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  z-index: 2;
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  margin-left: -3.5px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--card), 0 0 10px rgb(62 207 142 / 0.65);
+}
+
+.hero-paper[data-hot="true"] .hero-port {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.hero-links {
+  z-index: 30;
+  overflow: visible;
+}
+
+.hero-link {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 1.75;
+  stroke-opacity: 0.9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 1px color-mix(in oklab, var(--success) 40%, transparent));
+  transition: stroke-opacity 200ms ease;
+}
+
+.hero-link[data-hot="true"] {
+  stroke-width: 1.75;
+  stroke-opacity: 1;
+  stroke-dasharray: 5 8;
+  animation: hero-thread 1.05s linear infinite;
+}
+
+.hero-link[data-invite="true"] {
+  stroke-opacity: 0.95;
+  stroke-dasharray: 22 180;
+  animation: hero-packet 1.5s linear 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-paper {
+    cursor: grab;
+    touch-action: none;
+  }
+  .hero-paper[data-dragging="true"] {
+    cursor: grabbing;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-links {
+    animation: hero-links-in 420ms var(--ease-out) 280ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-link[data-hot="true"],
+  .hero-link[data-invite="true"] {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+@keyframes hero-links-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hero-thread {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+@keyframes hero-packet {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: -200;
+  }
 }
 
 .enter {
@@ -247,12 +579,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hero-glow,
+  .hero-float,
   .enter,
   .enter-2,
   .enter-3,
   .enter-4,
   .status-live {
     animation: none;
+  }
+  .hero-paper {
+    transition: opacity 200ms var(--ease-out), border-color 200ms ease;
   }
   .hero-glow {
     opacity: 0.7;

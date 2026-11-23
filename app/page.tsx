@@ -14,8 +14,8 @@ import {
   Stamp,
   UserRound,
 } from "lucide-react";
+import { HeroConstellation } from "@/components/hero-constellation";
 import { buttonVariants } from "@/components/ui/button";
-import { HeroMark } from "@/components/hero-mark";
 import { MarketingFooter, MarketingHeader } from "@/components/marketing";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +48,7 @@ export default function HomePage() {
       <MarketingHeader />
       <main>
         <section className="mx-auto flex min-h-[calc(100svh-4rem)] w-full max-w-6xl flex-col px-6">
-          <div className="grid flex-1 items-center gap-10 py-16 lg:grid-cols-[1.15fr_0.7fr_0.7fr]">
+          <div className="grid flex-1 items-center gap-10 py-12 md:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] md:gap-4 md:py-8">
             <div>
               <h1 className="enter max-w-xl text-5xl leading-[1.02] text-balance md:text-6xl">
                 Paperwork people can trust on a screen.
@@ -68,15 +68,13 @@ export default function HomePage() {
                   Open a demo office
                 </Link>
               </div>
+              <ul className="enter enter-4 mt-8 space-y-2 text-sm leading-relaxed text-muted-foreground">
+                <li>Several people fill one file.</li>
+                <li>Approvers sign in order.</li>
+                <li>The seal still checks years later.</li>
+              </ul>
             </div>
-            <div className="enter enter-2">
-              <HeroMark />
-            </div>
-            <ul className="enter enter-4 space-y-4 text-sm leading-relaxed text-muted-foreground">
-              <li>Several people fill one file.</li>
-              <li>Approvers sign in order.</li>
-              <li>The seal still checks years later.</li>
-            </ul>
+            <HeroConstellation />
           </div>
           <ul className="grid gap-6 border-t border-border py-8 sm:grid-cols-2 lg:grid-cols-4">
             {offices.map(([name, sector, Icon]) => (
