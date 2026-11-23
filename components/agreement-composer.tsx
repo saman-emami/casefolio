@@ -162,7 +162,7 @@ export function AgreementComposer({
           />
         ) : null}
       </div>
-      <ErrorNote message={error} />
+      <ErrorNote className="mt-6" message={error} />
       <Button className="mt-4 h-10" disabled={pending} onClick={submit}>
         {pending ? "Sending…" : "Send agreement"}
       </Button>

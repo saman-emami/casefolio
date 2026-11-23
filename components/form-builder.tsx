@@ -5,6 +5,7 @@ import { saveForm } from "@/lib/actions";
 import type { Field, FieldType, Section } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorNote } from "./error-note";
 
@@ -87,7 +88,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
         <Input
           value={form.title}
           onChange={(event) => setForm({ ...form, title: event.target.value })}
-          className="h-12 border-0 bg-transparent px-0 text-4xl tracking-[-0.04em] shadow-none focus-visible:ring-0"
+          className="h-auto border-0 bg-transparent px-3 py-2 text-4xl font-medium leading-none tracking-[-0.04em] shadow-none md:text-4xl focus-visible:ring-0"
           aria-label="Form title"
         />
         <div className="no-print flex gap-2">
@@ -103,7 +104,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
         value={form.description}
         onChange={(event) => setForm({ ...form, description: event.target.value })}
         placeholder="What has to be true before this form is finished?"
-        className="mt-2 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+        className="mt-2 min-h-16 border-0 bg-transparent px-3 py-2 text-sm leading-normal shadow-none md:text-sm focus-visible:ring-0"
       />
       <div className="mt-4 flex items-center gap-3 text-sm text-muted-foreground">
         <span>{form.status === "published" ? "Published" : "Draft"}</span>
@@ -166,17 +167,21 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                       aria-label="Field label"
                       onChange={(event) => patchField(section.id, field.id, { label: event.target.value })}
                     />
-                    <select
-                      className="h-10 rounded-lg border border-input bg-card px-2 text-sm"
+                    <Select
                       value={field.type}
-                      onChange={(event) => patchField(section.id, field.id, { type: event.target.value as FieldType })}
+                      onValueChange={(value) => patchField(section.id, field.id, { type: value as FieldType })}
                     >
-                      {types.map((type) => (
-                        <option key={type.value} value={type.value}>
-                          {type.label}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full" aria-label="Field type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {types.map((type) => (
+                          <SelectItem key={type.value} value={type.value}>
+                            {type.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <div className="flex items-center gap-3">
                       <label className="flex items-center gap-2 text-xs text-muted-foreground">
                         <input
