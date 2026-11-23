@@ -44,7 +44,7 @@ export function caseStatusTone(status: CaseStatus | string) {
   if (status === "returned" || status === "declined" || status === "revoked") {
     return "bg-destructive/15 text-destructive";
   }
-  return "bg-white/8 text-foreground";
+  return "bg-foreground/8 text-foreground";
 }
 
 export function directionLabel(direction: string) {

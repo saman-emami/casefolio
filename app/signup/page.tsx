@@ -20,7 +20,7 @@ export default function SignupPage() {
           <SignupForm />
           <p className="mt-4 text-sm text-muted-foreground">
             Already have a desk?{" "}
-            <Link href="/login" className="text-foreground underline decoration-white/30">
+            <Link href="/login" className="text-foreground underline decoration-foreground/30">
               Sign in
             </Link>
           </p>

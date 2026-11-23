@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "./theme-toggle";
 import { Wordmark } from "./wordmark";
 
 export function MarketingHeader() {
@@ -20,6 +21,7 @@ export function MarketingHeader() {
           </a>
         </nav>
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           <Link
             href="/login"
             className={cn(buttonVariants({ variant: "outline" }), "h-8 px-3 transition-colors duration-150")}

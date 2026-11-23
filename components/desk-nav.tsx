@@ -28,7 +28,7 @@ export function DeskNav() {
             key={link.href}
             href={link.href}
             className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors duration-150 ${
-              active ? "bg-white/8 text-foreground" : "text-muted-foreground fine-hover"
+              active ? "bg-foreground/8 text-foreground" : "text-muted-foreground fine-hover"
             }`}
           >
             <Icon className="size-4 shrink-0" strokeWidth={1.75} />
