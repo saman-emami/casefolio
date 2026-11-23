@@ -1,13 +1,22 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { redirect } from "next/navigation";
+import { ChartAreaInteractive } from "@/components/chart-area-interactive";
+import { DataTable, type CaseRow } from "@/components/data-table";
+import { SectionCards } from "@/components/section-cards";
 import { readDb } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
-import { nextApproval, personName } from "@/lib/queries";
+import { nextApproval } from "@/lib/queries";
 import { getSession } from "@/lib/session";
-import { StatusPill } from "@/components/status-pill";
 
 export const metadata = { title: "Overview" };
+
+function dayKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default async function DashboardPage() {
   const session = await getSession();
@@ -18,6 +27,8 @@ export default async function DashboardPage() {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const collecting = mine.filter((file) => file.status === "open" || file.status === "returned").length;
   const approving = mine.filter((file) => file.status === "approving");
+  const nextForm = db.forms.find((item) => item.id === approving[0]?.formId);
+  const nextStep = nextForm && approving[0] ? nextApproval(nextForm, approving[0]) : undefined;
   const sealed = mine.filter((file) => file.status === "sealed").length;
   const activeAgreements = db.agreements.filter(
     (agreement) =>
@@ -31,37 +42,43 @@ export default async function DashboardPage() {
     (file) => file.orgId !== session.org.id && file.responses.some((response) => response.userId === session.user.id),
   );
 
-  const stats = [
-    ["Collecting", collecting],
-    ["Waiting on a signature", approving.length],
-    ["Sealed records", sealed],
-    ["Live agreements", activeAgreements],
-  ];
+  const end = new Date();
+  end.setHours(12, 0, 0, 0);
+  const start = new Date(end);
+  start.setDate(start.getDate() - 89);
+  const buckets = new Map<string, { date: string; opened: number; sealed: number }>();
+  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    const date = dayKey(cursor);
+    buckets.set(date, { date, opened: 0, sealed: 0 });
+  }
+  for (const file of mine) {
+    const opened = buckets.get(dayKey(new Date(file.createdAt)));
+    if (opened) opened.opened += 1;
+    if (file.seal) {
+      const sealedDay = buckets.get(dayKey(new Date(file.seal.sealedAt)));
+      if (sealedDay) sealedDay.sealed += 1;
+    }
+  }
+
+  const rows: CaseRow[] = mine.map((file) => ({
+    id: file.id,
+    title: file.title,
+    form: db.forms.find((item) => item.id === file.formId)?.title ?? "Form",
+    status: file.status,
+    updated: file.updatedAt,
+    href: `/cases/${file.id}`,
+  }));
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-4xl md:text-5xl">{session.org.name}</h1>
-      <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
-        {session.org.sector}. {session.user.name}, {session.user.title.toLowerCase()}. Cases stay in this office
-        until an agreement says otherwise.
+    <>
+      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+        {session.org.sector}. {session.user.name}, {session.user.title.toLowerCase()}. Cases stay in this office until
+        an agreement says otherwise.
       </p>
-
-      <dl className="mt-8 grid overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map(([label, value], index) => (
-          <div
-            key={label}
-            className={`px-5 py-4 ${index < stats.length - 1 ? "border-b sm:border-b-0 sm:border-r border-border" : ""} ${index === 1 ? "lg:border-r" : ""}`}
-          >
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-2 text-3xl tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-
       {incoming.length ? (
         <Link
           href="/agreements"
-          className="mt-6 flex items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-warning"
+          className="flex items-center justify-between gap-4 rounded-xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm text-warning"
         >
           {incoming.length === 1
             ? "Another office wants to connect records with you."
@@ -70,87 +87,61 @@ export default async function DashboardPage() {
           <ArrowUpRight className="size-4 shrink-0" strokeWidth={1.75} />
         </Link>
       ) : null}
-
-      <div className="mt-10 grid gap-10 lg:grid-cols-[1.2fr_0.8fr]">
+      <SectionCards
+        cards={[
+          {
+            label: "Collecting",
+            value: collecting,
+            note: collecting ? "Open" : "Clear",
+            detail: collecting ? "Still being filled" : "Nothing is waiting to be filled",
+          },
+          {
+            label: "Waiting on a signature",
+            value: approving.length,
+            note: approving.length ? "Signing" : "Clear",
+            detail: nextStep ? `Next: ${nextStep.role}` : "Nothing is waiting for a signature",
+          },
+          {
+            label: "Sealed records",
+            value: sealed,
+            note: "Checkable",
+            detail: "The code still resolves",
+          },
+          {
+            label: "Live agreements",
+            value: activeAgreements,
+            note: activeAgreements ? "Active" : "None",
+            detail: "Shared fields both offices accepted",
+          },
+        ]}
+      />
+      <ChartAreaInteractive data={[...buckets.values()]} />
+      <DataTable data={rows} />
+      {elsewhere.length ? (
         <section>
-          <h2 className="text-2xl">Recent cases</h2>
-          <ul className="mt-4 divide-y divide-border">
-            {mine.slice(0, 6).map((file) => {
-              const form = db.forms.find((item) => item.id === file.formId);
-              return (
-                <li key={file.id}>
-                  <Link href={`/cases/${file.id}`} className="fine-hover -mx-3 flex items-baseline justify-between gap-4 rounded-md px-3 py-3">
-                    <span>
-                      <span className="block">{file.title}</span>
-                      <span className="text-xs text-muted-foreground">{form?.title}</span>
-                    </span>
-                    <StatusPill status={file.status} />
-                  </Link>
-                </li>
-              );
-            })}
-            {mine.length === 0 ? (
-              <li className="py-6 text-sm text-muted-foreground">
-                No cases yet. Publish a form, then open the first one.
+          <h2 className="text-base font-medium tracking-normal">Parts you filled elsewhere</h2>
+          <ul className="mt-3 space-y-3 text-sm">
+            {elsewhere.map((file) => (
+              <li key={file.id}>
+                <span className="block">{file.title}</span>
+                <span className="text-muted-foreground">
+                  {file.status === "sealed" && file.seal ? (
+                    <Link href={`/verify/${file.seal.code}`} className="underline">
+                      {file.seal.code}
+                    </Link>
+                  ) : (
+                    file.status
+                  )}
+                  {" · "}
+                  {formatWhen(file.updatedAt)}
+                  {" · "}
+                  {db.orgs.find((org) => org.id === file.orgId)?.name}
+                </span>
               </li>
-            ) : null}
+            ))}
           </ul>
         </section>
-        <section>
-          <h2 className="text-2xl">Next signature</h2>
-          <ul className="mt-4 space-y-3">
-            {approving.map((file) => {
-              const form = db.forms.find((item) => item.id === file.formId);
-              const step = form ? nextApproval(form, file) : undefined;
-              return (
-                <li key={file.id} className="rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
-                  <Link href={`/cases/${file.id}`} className="font-medium">
-                    {file.title}
-                  </Link>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Waiting on {step?.role ?? "a seal"}.
-                  </p>
-                </li>
-              );
-            })}
-            {approving.length === 0 ? (
-              <li className="text-sm text-muted-foreground">Nothing is waiting for a signature.</li>
-            ) : null}
-          </ul>
-          {elsewhere.length ? (
-            <div className="mt-8">
-              <h2 className="text-2xl">Parts you filled elsewhere</h2>
-              <ul className="mt-3 space-y-3 text-sm">
-                {elsewhere.map((file) => (
-                  <li key={file.id}>
-                    <span className="block">{file.title}</span>
-                    <span className="text-muted-foreground">
-                      {file.status === "sealed" && file.seal ? (
-                        <Link href={`/verify/${file.seal.code}`} className="underline">
-                          {file.seal.code}
-                        </Link>
-                      ) : (
-                        statusWord(file.status)
-                      )}
-                      {" · "}
-                      {formatWhen(file.updatedAt)}
-                      {" · "}
-                      kept by {personName(db, file.createdBy).split(" ")[0] === "Unknown" ? "another office" : db.orgs.find((org) => org.id === file.orgId)?.name}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </section>
-      </div>
-    </div>
+      ) : null}
+    </>
   );
-}
-
-function statusWord(status: string) {
-  if (status === "open") return "Still being filled";
-  if (status === "approving") return "In approval";
-  if (status === "returned") return "Returned for changes";
-  return status;
 }
