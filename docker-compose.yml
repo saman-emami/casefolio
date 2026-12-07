@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: casefolio
+      POSTGRES_PASSWORD: casefolio
+      POSTGRES_DB: casefolio
+    volumes:
+      - casefolio-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casefolio -d casefolio"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  casefolio-pg:
