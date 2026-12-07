@@ -65,34 +65,34 @@ const PAPERS: {
 }[] = [
   {
     id: "residence",
-    office: "Harbor Municipal Registry",
-    title: "Residence",
-    label: "Residence certificate from Harbor Municipal Registry. Shares name and national ID with the sealed case.",
+    office: "Summit Logistics",
+    title: "Employment",
+    label: "Employment certificate from Summit Logistics. Shares name and employee number with the sealed case.",
     fields: [
-      { label: "Name", value: "Leila Karimi", link: "name", port: "residence-name" },
-      { label: "National ID", value: "····", link: "id", port: "residence-id", mono: true },
-      { label: "Purpose", value: "Enrollment" },
+      { label: "Name", value: "Taylor Reed", link: "name", port: "residence-name" },
+      { label: "Employee no.", value: "····", link: "id", port: "residence-id", mono: true },
+      { label: "Contract", value: "Permanent" },
     ],
   },
   {
     id: "enrollment",
-    office: "Northbridge University",
-    title: "Enrollment guarantee",
-    label: "Enrollment guarantee from Northbridge University. Shares name and national ID with the sealed case.",
+    office: "Northfield Bank",
+    title: "Loan application",
+    label: "Loan application from Northfield Bank. Shares name and employee number with the sealed case.",
     fields: [
-      { label: "Name", value: "Leila Karimi", link: "name", port: "enrollment-name" },
-      { label: "National ID", value: "····", link: "id", port: "enrollment-id", mono: true },
-      { label: "Guarantor", value: "Reza Naderi" },
+      { label: "Name", value: "Taylor Reed", link: "name", port: "enrollment-name" },
+      { label: "Employee no.", value: "····", link: "id", port: "enrollment-id", mono: true },
+      { label: "Amount", value: "20000" },
     ],
   },
   {
     id: "case",
     office: "Casefolio",
     title: "Sealed case",
-    label: "Sealed case for Leila Karimi. The residence and the enrollment meet here.",
+    label: "Sealed case for Taylor Reed. The certificate and the loan meet here.",
     fields: [
-      { label: "Name", value: "Leila Karimi", link: "name", port: "case-name" },
-      { label: "National ID", value: "····", link: "id", port: "case-id", mono: true },
+      { label: "Name", value: "Taylor Reed", link: "name", port: "case-name" },
+      { label: "Employee no.", value: "····", link: "id", port: "case-id", mono: true },
       { label: "Seal", value: "CF-····-····", mono: true },
     ],
   },
@@ -509,7 +509,7 @@ export function HeroConstellation() {
     : field === "name"
       ? "The name is shared. The rest of each file stays where it is."
       : field === "id"
-        ? "The national ID is the other link between the offices."
+        ? "The employee number is the other link between the offices."
         : hot === "case"
           ? "Both records meet in the seal."
           : hot

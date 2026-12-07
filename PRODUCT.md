@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Office staff who still need a seal: registrars, municipal clerks, hospital administrators, and the people outside the office who fill one part of a file. The pilot is staffed by Northbridge University, Harbor Municipal Registry, St. Linden Hospital, and Kish Engineering.
+Office staff who still need a seal: loan officers, HR managers, clerks, and the people outside the office who fill one part of a file. The demo is staffed by Northfield Bank and Summit Logistics. These offices and people are fictional.
 
 ## Product Purpose
 
@@ -20,11 +20,11 @@ A sealed file is the record. Nothing is shared until both offices accept an agre
 
 ## Operating Context
 
-A desk with forms, cases, records, agreements, and a network view. Invites are links. The public check resolves a seal code without showing the answers. Demo password for every pilot account is `bridge`.
+A desk with forms, cases, records, agreements, and a network view. Invites are links. The public check resolves a seal code without showing the answers. Demo password for every account is `demo`.
 
 ## Capabilities and Constraints
 
-Forms are a sequence of parts, each filled by a role, then a sequence of signatures. A case seals itself after the last signature. Either office can revoke an agreement. The first request creates `data/db.json`. Do not invent customers, prices, or review quotes.
+Forms are a sequence of parts, each filled by someone who holds that role, then a sequence of signatures. A case seals itself after the last signature. Either office can revoke an agreement. Local development uses Docker Postgres. Any `DATABASE_URL`, including Neon, runs the same schema. Do not invent customers, prices, or review quotes.
 
 ## Brand Commitments
 

@@ -2,13 +2,11 @@ import Link from "next/link";
 import {
   Archive,
   BadgeCheck,
-  Building2,
   Eye,
   Factory,
   FilePen,
-  Hospital,
-  Landmark,
   Link2,
+  Landmark,
   PenLine,
   ShieldCheck,
   Stamp,
@@ -20,10 +18,8 @@ import { MarketingFooter, MarketingHeader } from "@/components/marketing";
 import { cn } from "@/lib/utils";
 
 const offices = [
-  ["Northbridge University", "University", Building2],
-  ["Harbor Municipal Registry", "Municipality", Landmark],
-  ["St. Linden Hospital", "Hospital", Hospital],
-  ["Kish Engineering", "Company", Factory],
+  ["Northfield Bank", "Bank", Landmark],
+  ["Summit Logistics", "Company", Factory],
 ] as const;
 
 const flow = [
@@ -35,7 +31,7 @@ const flow = [
 ] as const;
 
 const questions = [
-  [UserRound, "Who is this person?", "An account is tied to a name, and optionally a national ID checked once."],
+  [UserRound, "Who is this person?", "An account is tied to a name and an office, so every signature has an owner."],
   [PenLine, "Did they really sign?", "A signature is bound to that account and kept with the role they signed as."],
   [ShieldCheck, "Was it changed afterwards?", "Answers and signatures are hashed. If they change, the seal breaks."],
   [Eye, "Who else has seen it?", "People outside the office see only their part. Shared fields are written to an access log."],
@@ -139,10 +135,10 @@ export default function HomePage() {
             <div>
               <h2 className="max-w-md text-4xl leading-[1.05] md:text-5xl">When two databases should become one</h2>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground">
-                A sealed form is already a record: a name, a district, a program, a clearance. Offices that trust
+                A sealed form is already a record: a loan, an applicant, a salary, a start date. Offices that trust
                 each other can agree, field by field, to read those records. Nothing moves until both sides accept.
-                Clinical notes stay at the hospital. A residence certificate can confirm an enrollment without a
-                second trip to the counter.
+                Pay stays at the company. An employment certificate can sit next to a loan application without
+                anyone phoning HR.
               </p>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
                 Either office can revoke the agreement. Every time someone opens the shared rows, the other office
@@ -154,18 +150,18 @@ export default function HomePage() {
                 <span className="size-1.5 rounded-full bg-current" />
                 Active, both sides
               </div>
-              <p className="mt-4 text-2xl">Northbridge University and Harbor Municipal Registry</p>
+              <p className="mt-4 text-2xl">Summit Logistics and Northfield Bank</p>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                Check a student&apos;s sealed residence against enrollment, without sending them back for paper.
+                Let the bank confirm employment from a sealed certificate, matched by employee number.
               </p>
               <div className="mt-6 grid gap-4 border-t border-border pt-5 text-sm sm:grid-cols-2">
                 <div>
-                  <p className="text-muted-foreground">University offers</p>
-                  <p className="mt-1">Name, national ID, program</p>
+                  <p className="text-muted-foreground">Company offers</p>
+                  <p className="mt-1">Name, employee number, start date, contract</p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">Registry offers</p>
-                  <p className="mt-1">Name, national ID, district, purpose</p>
+                  <p className="text-muted-foreground">Bank offers</p>
+                  <p className="mt-1">Nothing. It only reads</p>
                 </div>
               </div>
             </div>
@@ -193,16 +189,16 @@ export default function HomePage() {
 
 function FilePreview() {
   const rows = [
-    ["Applicant", "Leila Karimi"],
-    ["Guarantor", "Reza Naderi"],
-    ["Employer", "Kish Engineering"],
+    ["Applicant", "Taylor Reed"],
+    ["Employer", "Summit Logistics"],
+    ["Credit review", "Maya Patel"],
   ];
   return (
     <div className="mt-10 rounded-xl border border-border bg-card p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">Northbridge University</p>
-          <p className="mt-1 text-2xl">Enrollment guarantee</p>
+          <p className="text-sm text-muted-foreground">Northfield Bank</p>
+          <p className="mt-1 text-2xl">Loan application</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-1 text-xs font-medium text-success">
           <span className="status-live size-1.5 rounded-full bg-current" />
@@ -225,8 +221,8 @@ function FilePreview() {
       </ul>
       <div className="mt-2 flex items-end justify-between border-t border-border pt-4">
         <div>
-          <p className="text-xs text-muted-foreground">Registrar</p>
-          <p className="mt-0.5 text-sm">Amira Rahimi</p>
+          <p className="text-xs text-muted-foreground">Credit committee</p>
+          <p className="mt-0.5 text-sm">Maya Patel</p>
         </div>
         <p className="font-mono text-xs text-muted-foreground">CF-····-····</p>
       </div>

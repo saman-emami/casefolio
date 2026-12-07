@@ -12,8 +12,9 @@ export default function SignupPage() {
         <div>
           <h1 className="text-4xl md:text-5xl">Open an office</h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
-            You become its administrator: you design forms, sign cases, and decide which fields another office may
-            read. A national ID is stored on the account and shown when you sign.
+            You become its administrator. You design forms, decide who holds each role, and choose which fields
+            another office may read. Signing a case still requires the role named on that step. An optional ID number
+            is stored on the account and shown when you sign.
           </p>
         </div>
         <div className="rounded-xl border border-border bg-card p-6">

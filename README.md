@@ -6,20 +6,20 @@ Multi-person forms for offices that still need a seal. Several people fill a cas
 
 ```bash
 npm install
+cp .env.example .env
+npm run reset-demo
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The first request creates `data/db.json` with a pilot: a university, a municipal registry, a hospital, and a company. Every demo password is `bridge`.
+`npm run reset-demo` starts the local Postgres container, applies migrations, and loads the demo. Set `DATABASE_URL` to any Postgres, including Neon, and the same app uses that database instead. Every demo password is `demo`. Run `npm run reset-demo` again whenever the demo data needs to be put back.
 
-| Person | Office | Email |
-| --- | --- | --- |
-| Amira Rahimi | Northbridge University | amira@northbridge.edu |
-| Hassan Nouri | Harbor Municipal Registry | hassan@harbor.gov |
-| Sara Lind | St. Linden Hospital | sara@stlinden.org |
-| Nima Soltani | Kish Engineering | nima@kish.example |
-| Leila Karimi | Applicant at Northbridge | leila@northbridge.edu |
-| Reza Naderi | Guarantor, Harbor member | reza@harbor.gov |
+| Person | Office | Access | Roles | Email |
+| --- | --- | --- | --- | --- |
+| Maya Patel | Northfield Bank | Administrator | Applicant, Credit analyst, Loan officer, Credit committee, Branch manager | maya@northfield.example |
+| Ben Carter | Northfield Bank | Member | Clerk | ben@northfield.example |
+| Daniel Kim | Summit Logistics | Administrator | HR manager, Finance director | daniel@summit.example |
+| Lee Wong | Summit Logistics | Member | HR assistant | lee@summit.example |
 
-Amira has a case waiting on the department head, and an active agreement with Harbor. Sara has proposed a health-clearance agreement that Amira can accept. Hassan has an open residence case with an invite at `/fill/landlord-demo`.
+The data is placed at every stage of the workflow, so a live demo needs only a few clicks. See `WALKTHROUGH.md` for the script.

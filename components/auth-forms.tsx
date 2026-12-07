@@ -38,7 +38,7 @@ export function SignupForm() {
         </label>
         <label className="grid gap-1.5 text-sm">
           Job title
-          <Input name="title" placeholder="Registrar" required />
+          <Input name="title" placeholder="Manager" required />
         </label>
       </div>
       <label className="grid gap-1.5 text-sm">
@@ -50,8 +50,8 @@ export function SignupForm() {
         <Input name="password" type="password" autoComplete="new-password" required minLength={6} />
       </label>
       <label className="grid gap-1.5 text-sm">
-        National ID
-        <Input name="nationalId" placeholder="Checked once, then kept on the account" />
+        ID number (optional)
+        <Input name="nationalId" placeholder="Optional. Shown when you sign" />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm">
@@ -65,8 +65,8 @@ export function SignupForm() {
       </div>
       <label className="grid gap-1.5 text-sm">
         Sector
-        <select name="sector" className="h-10 rounded-lg border border-input bg-card px-2 text-sm" defaultValue="University">
-          {["University", "Municipality", "Hospital", "Bank", "Company", "Other"].map((sector) => (
+        <select name="sector" className="h-10 rounded-lg border border-input bg-card px-2 text-sm" defaultValue="Bank">
+          {["Bank", "Company", "Hospital", "School", "Government", "Other"].map((sector) => (
             <option key={sector}>{sector}</option>
           ))}
         </select>

@@ -124,7 +124,7 @@ export function AgreementComposer({
         <Input
           value={purpose}
           onChange={(event) => setPurpose(event.target.value)}
-          placeholder="So a student does not carry the same fact to two counters."
+          placeholder="So nobody phones the other office to confirm a fact."
         />
       </label>
       <label className="mt-4 grid gap-1.5 text-sm">

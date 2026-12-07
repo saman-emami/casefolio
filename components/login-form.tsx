@@ -12,10 +12,8 @@ import { Input } from "@/components/ui/input";
 import { ErrorNote } from "./error-note";
 
 const pilots = [
-  ["Amira", "amira@northbridge.edu"],
-  ["Hassan", "hassan@harbor.gov"],
-  ["Sara", "sara@stlinden.org"],
-  ["Nima", "nima@kish.example"],
+  ["Maya", "maya@northfield.example"],
+  ["Daniel", "daniel@summit.example"],
 ] as const;
 
 function FileThenSeal() {
@@ -58,7 +56,7 @@ export function LoginForm({
                 <h1 className="text-2xl font-medium tracking-tight">Sign in to an office</h1>
                 <p className="text-balance text-sm text-muted-foreground">
                   The pilot is already staffed. Every password is{" "}
-                  <span className="font-mono text-foreground">bridge</span>.
+                  <span className="font-mono text-foreground">demo</span>.
                 </p>
               </div>
               <Field>
@@ -68,7 +66,7 @@ export function LoginForm({
                   name="email"
                   type="email"
                   autoComplete="username"
-                  placeholder="amira@northbridge.edu"
+                  placeholder="maya@northfield.example"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   required
@@ -111,7 +109,7 @@ export function LoginForm({
         </CardContent>
       </Card>
       <FieldDescription className="px-6 text-center">
-        Also: leila@northbridge.edu filled the applicant part. reza@harbor.gov filled the guarantor part.
+        Ben is a clerk, so he cannot sign a loan. Lee holds HR assistant and fills the employee part of a certificate.
       </FieldDescription>
     </div>
   );

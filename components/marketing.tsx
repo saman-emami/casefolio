@@ -60,9 +60,8 @@ export function MarketingFooter() {
           title="Pilot"
           links={[
             ["/login", "Sign in"],
-            ["/login", "Northbridge University"],
-            ["/login", "Harbor Municipal Registry"],
-            ["/login", "St. Linden Hospital"],
+            ["/login", "Northfield Bank"],
+            ["/login", "Summit Logistics"],
           ]}
         />
         <FooterColumn
