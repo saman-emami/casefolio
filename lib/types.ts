@@ -16,16 +16,30 @@ export type Field = {
   options?: string[];
 };
 
+export type OfficeRole = {
+  id: string;
+  orgId: string;
+  name: string;
+  description: string;
+};
+
+export type RoleAssignment = {
+  userId: string;
+  roleId: string;
+};
+
 export type Section = {
   id: string;
   title: string;
   description: string;
+  roleId: string;
   filledBy: string;
   fields: Field[];
 };
 
 export type ApproverStep = {
   id: string;
+  roleId: string;
   role: string;
   order: number;
 };
@@ -151,6 +165,8 @@ export type AccessEvent = {
 export type DB = {
   users: User[];
   orgs: Org[];
+  roles: OfficeRole[];
+  assignments: RoleAssignment[];
   forms: FormTemplate[];
   cases: CaseFile[];
   agreements: Agreement[];

@@ -18,7 +18,7 @@ export default async function NetworkPage({
   if (!session) redirect("/login");
   await noteNetworkView();
   const { q = "" } = await searchParams;
-  const db = readDb();
+  const db = await readDb();
   const blocks = networkFor(db, session.org.id, q);
   const log = db.accessLog
     .filter((event) => {

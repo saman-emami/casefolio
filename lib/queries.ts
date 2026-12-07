@@ -4,6 +4,7 @@ import type {
   DB,
   FormTemplate,
   ShareDirection,
+  User,
 } from "./types";
 import { hashCase } from "./crypto";
 
@@ -42,6 +43,28 @@ export function integrity(file: CaseFile) {
 
 export function personName(db: DB, userId: string) {
   return db.users.find((user) => user.id === userId)?.name ?? "Unknown person";
+}
+
+export function roleHolders(db: DB, roleId: string): User[] {
+  const role = db.roles.find((item) => item.id === roleId);
+  if (!role) return [];
+  const ids = new Set(
+    db.assignments.filter((item) => item.roleId === roleId).map((item) => item.userId),
+  );
+  return db.users.filter((user) => user.orgId === role.orgId && ids.has(user.id));
+}
+
+export function roleUsage(db: DB, roleId: string) {
+  const lines: string[] = [];
+  for (const form of db.forms) {
+    for (const section of form.sections) {
+      if (section.roleId === roleId) lines.push(`Fills ${section.title} on ${form.title}`);
+    }
+    for (const step of [...form.approvers].sort((a, b) => a.order - b.order)) {
+      if (step.roleId === roleId) lines.push(`Signs step ${step.order} on ${form.title}`);
+    }
+  }
+  return lines;
 }
 
 export function orgName(db: DB, orgId: string) {

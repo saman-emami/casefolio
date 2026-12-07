@@ -21,7 +21,7 @@ function dayKey(date: Date) {
 export default async function DashboardPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  const db = readDb();
+  const db = await readDb();
   const mine = db.cases
     .filter((file) => file.orgId === session.org.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

@@ -10,7 +10,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { readDb } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
 import { origin } from "@/lib/origin";
-import { integrity, nextApproval, sortedApprovers } from "@/lib/queries";
+import { integrity, nextApproval, roleHolders, sortedApprovers } from "@/lib/queries";
+import { holdsRole } from "@/lib/session";
 import { getSession } from "@/lib/session";
 import type { Field } from "@/lib/types";
 
@@ -41,12 +42,15 @@ export default async function CasePage({
   if (!session) redirect("/login");
   const { id } = await params;
   const { error } = await searchParams;
-  const db = readDb();
+  const db = await readDb();
   const file = db.cases.find((item) => item.id === id && item.orgId === session.org.id);
   const form = file ? db.forms.find((item) => item.id === file.formId) : undefined;
   if (!file || !form) notFound();
 
   const editable = file.status === "open" || file.status === "returned";
+  const myRoles = db.roles.filter(
+    (role) => role.orgId === session.org.id && holdsRole(session, role.id),
+  );
   const pending = nextApproval(form, file);
   const check = integrity(file);
   const returned = [...file.audit].reverse().find((event) => event.action === "Returned");
@@ -74,11 +78,12 @@ export default async function CasePage({
         <h1 className="text-4xl tracking-tight">{file.title}</h1>
         <StatusPill status={file.status} />
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">
+      <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
         {form.title}. Opened by {who(file.createdBy)}.{" "}
-        {session.user.role === "admin"
-          ? "You can sign for this office."
-          : "You can read and fill. Signatures are reserved for an administrator."}
+        {session.user.role === "admin" ? "You administer this office." : "You are a member of this office."}{" "}
+        {myRoles.length
+          ? `You hold ${myRoles.map((role) => role.name).join(", ")}.`
+          : "You do not hold a role, so you cannot fill a part or sign."}
       </p>
       <ErrorNote message={error} />
       {file.status === "returned" && returned ? (
@@ -111,6 +116,9 @@ export default async function CasePage({
         {form.sections.map((section, index) => {
           const response = file.responses.find((item) => item.sectionId === section.id);
           const invite = db.invites.find((item) => item.caseId === file.id && item.sectionId === section.id);
+          const holders = roleHolders(db, section.roleId);
+          const canFill = holdsRole(session, section.roleId);
+          const holderNames = holders.map((person) => person.name).join(", ");
           return (
             <li key={section.id} className="border-t border-border py-6">
               <p className="text-xs text-muted-foreground">Part {index + 1} · {section.filledBy}</p>
@@ -118,6 +126,11 @@ export default async function CasePage({
               {section.description ? (
                 <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>
               ) : null}
+              <p className="mt-2 text-sm text-muted-foreground">
+                {holders.length
+                  ? `${holderNames} ${holders.length === 1 ? "holds" : "hold"} this role.`
+                  : "Nobody in this office holds this role. Send a link to someone outside."}
+              </p>
               {response ? (
                 <>
                   <p className="mt-3 text-xs text-muted-foreground">
@@ -133,28 +146,30 @@ export default async function CasePage({
                   </dl>
                 </>
               ) : (
-                <p className="mt-3 text-sm text-muted-foreground">Waiting on the {section.filledBy.toLowerCase()}.</p>
+                <p className="mt-3 text-sm text-muted-foreground">Waiting on {section.filledBy}.</p>
               )}
-              {editable ? (
+              {editable && canFill ? (
                 <div className="mt-4">
                   {response ? <p className="text-xs text-muted-foreground">Submit again to replace this part.</p> : null}
                   <SectionForm section={section} caseId={file.id} values={response?.values} />
-                  <div className="no-print mt-4 flex flex-wrap items-center gap-3">
-                    {invite ? (
-                      <>
-                        <CopyLink path={`/fill/${invite.token}`} />
-                        <span className="font-mono text-xs text-muted-foreground">/fill/{invite.token}</span>
-                      </>
-                    ) : (
-                      <form action={createInvite}>
-                        <input type="hidden" name="caseId" value={file.id} />
-                        <input type="hidden" name="sectionId" value={section.id} />
-                        <SubmitButton variant="outline" className="h-8" pendingLabel="Making link…">
-                          Invite the {section.filledBy.toLowerCase()}
-                        </SubmitButton>
-                      </form>
-                    )}
-                  </div>
+                </div>
+              ) : null}
+              {editable ? (
+                <div className="no-print mt-4 flex flex-wrap items-center gap-3">
+                  {invite ? (
+                    <>
+                      <CopyLink path={`/fill/${invite.token}`} />
+                      <span className="font-mono text-xs text-muted-foreground">/fill/{invite.token}</span>
+                    </>
+                  ) : (
+                    <form action={createInvite}>
+                      <input type="hidden" name="caseId" value={file.id} />
+                      <input type="hidden" name="sectionId" value={section.id} />
+                      <SubmitButton variant="outline" className="h-8" pendingLabel="Making link…">
+                        Invite someone outside the office
+                      </SubmitButton>
+                    </form>
+                  )}
                 </div>
               ) : null}
             </li>
@@ -176,6 +191,10 @@ export default async function CasePage({
           {sortedApprovers(form).map((step, index) => {
             const approval = file.approvals.find((item) => item.stepId === step.id);
             const current = file.status === "approving" && pending?.id === step.id;
+            const canSign = holdsRole(session, step.roleId);
+            const canReturn = canSign || session.user.role === "admin";
+            const holders = roleHolders(db, step.roleId);
+            const holderNames = holders.map((person) => person.name).join(", ");
             return (
               <li key={step.id} className="grid grid-cols-[auto_1fr] gap-4">
                 <span
@@ -193,14 +212,14 @@ export default async function CasePage({
                       {approval.comment ? ` · “${approval.comment}”` : ""}
                     </p>
                   ) : current ? (
-                    session.user.role === "admin" ? (
-                      <div className="no-print mt-3 grid gap-4">
+                    <div className="no-print mt-3 grid gap-4">
+                      {canSign ? (
                         <form action={signStep} className="grid gap-3">
                           <input type="hidden" name="caseId" value={file.id} />
                           <input type="hidden" name="stepId" value={step.id} />
                           <p className="text-sm text-muted-foreground">
-                            You are signing as {step.role}. This signature is bound to {session.user.name}
-                            {session.user.nationalId ? `, national ID ${session.user.nationalId}` : ""}.
+                            You hold {step.role}. This signature is bound to {session.user.name}
+                            {session.user.nationalId ? `, ID ${session.user.nationalId}` : ""}.
                           </p>
                           <textarea
                             name="comment"
@@ -209,6 +228,14 @@ export default async function CasePage({
                           />
                           <SubmitButton className="h-10 w-fit">Sign as {step.role}</SubmitButton>
                         </form>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          {holders.length
+                            ? `Waiting on ${holderNames}. Only ${step.role} can sign.`
+                            : `Nobody holds ${step.role}. An administrator can assign it on People.`}
+                        </p>
+                      )}
+                      {canReturn ? (
                         <form action={returnCase} className="grid gap-3 border-t border-border pt-3">
                           <input type="hidden" name="caseId" value={file.id} />
                           <textarea
@@ -221,13 +248,15 @@ export default async function CasePage({
                             Return the file
                           </SubmitButton>
                         </form>
-                      </div>
-                    ) : (
-                      <p className="mt-1 text-sm text-muted-foreground">Waiting on an administrator to sign as {step.role}.</p>
-                    )
+                      ) : null}
+                    </div>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {file.status === "sealed" ? "Not required" : "Not yet"}
+                      {file.status === "sealed"
+                        ? "Not required"
+                        : holders.length
+                          ? `${holderNames} can sign when this step is reached.`
+                          : "Not yet"}
                     </p>
                   )}
                 </div>

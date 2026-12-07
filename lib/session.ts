@@ -1,41 +1,57 @@
-import { cookies } from "next/headers";
-import { readSignedUserId, signUserId } from "./crypto";
-import { readDb } from "./db";
+import { headers } from "next/headers";
+import { eq } from "drizzle-orm";
+import { auth } from "./auth";
+import { getDb } from "./db";
+import { membership, officeRole, organization, roleAssignment } from "./schema";
 import type { Org, PublicUser } from "./types";
 
-const COOKIE = "cf_session";
-
 export type Session = {
-  user: PublicUser;
+  user: PublicUser & { roleIds: string[] };
   org: Org;
 };
 
-export async function setSession(userId: string) {
-  const jar = await cookies();
-  jar.set(COOKIE, signUserId(userId), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-}
-
-export async function clearSession() {
-  const jar = await cookies();
-  jar.delete(COOKIE);
-}
-
 export async function getSession(): Promise<Session | null> {
-  const jar = await cookies();
-  const userId = readSignedUserId(jar.get(COOKIE)?.value);
-  if (!userId) return null;
-  const db = readDb();
-  const user = db.users.find((item) => item.id === userId);
-  const org = user ? db.orgs.find((item) => item.id === user.orgId) : null;
-  if (!user || !org) return null;
-  const { passwordHash, ...publicUser } = user;
-  void passwordHash;
-  return { user: publicUser, org };
+  const result = await auth.api.getSession({ headers: await headers() });
+  if (!result) return null;
+  const account = result.user as typeof result.user & {
+    title?: string | null;
+    nationalId?: string | null;
+    phone?: string | null;
+  };
+  const database = getDb();
+  const [member] = await database
+    .select()
+    .from(membership)
+    .where(eq(membership.userId, account.id));
+  if (!member) return null;
+  const [org] = await database
+    .select()
+    .from(organization)
+    .where(eq(organization.id, member.organizationId));
+  if (!org) return null;
+  const assigned = await database
+    .select({ roleId: roleAssignment.roleId })
+    .from(roleAssignment)
+    .innerJoin(officeRole, eq(officeRole.id, roleAssignment.roleId))
+    .where(eq(roleAssignment.userId, account.id));
+  return {
+    user: {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      nationalId: account.nationalId ?? "",
+      phone: account.phone ?? "",
+      orgId: org.id,
+      role: member.access,
+      title: account.title ?? "",
+      roleIds: assigned.map((row) => row.roleId),
+    },
+    org: { id: org.id, name: org.name, sector: org.sector, city: org.city },
+  };
+}
+
+export function holdsRole(session: Session, roleId: string) {
+  return session.user.roleIds.includes(roleId);
 }
 
 export function safeNext(value: FormDataEntryValue | null) {

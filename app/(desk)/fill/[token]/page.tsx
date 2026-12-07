@@ -18,7 +18,7 @@ export default async function FillPage({
   const { token } = await params;
   if (!session) redirect(`/login?next=/fill/${token}`);
   const { error, done } = await searchParams;
-  const db = readDb();
+  const db = await readDb();
   const invite = db.invites.find((item) => item.token === token);
   if (!invite) notFound();
   const file = db.cases.find((item) => item.id === invite.caseId);

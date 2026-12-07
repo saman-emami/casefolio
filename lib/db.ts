@@ -1,707 +1,963 @@
-import fs from "node:fs";
-import path from "node:path";
-import { hashCase, hashPassword, newId, sealCode } from "./crypto";
+import { hashPassword } from "better-auth/crypto";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { hashCase, newId, sealCode } from "./crypto";
+import * as schema from "./schema";
 import type {
-  CaseFile,
+  CaseStatus,
   DB,
-  FormTemplate,
-  SectionResponse,
+  DatasetShare,
+  FieldType,
+  Section,
+  ShareDirection,
 } from "./types";
 
-const file = path.join(process.cwd(), "data", "db.json");
+type Database = ReturnType<typeof drizzle<typeof schema>>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-function response(
-  sectionId: string,
-  userId: string,
-  completedAt: string,
-  values: Record<string, string>,
-): SectionResponse {
-  return { sectionId, userId, completedAt, values };
+const globalForDb = globalThis as unknown as { sql?: postgres.Sql };
+
+export function getDb() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env.");
+  if (!globalForDb.sql) globalForDb.sql = postgres(url, { max: 10, prepare: false });
+  return drizzle(globalForDb.sql, { schema });
 }
 
-function seal(fileCase: CaseFile, sealedAt: string, sealedBy: string) {
-  const hash = hashCase(fileCase);
-  fileCase.status = "sealed";
-  fileCase.updatedAt = sealedAt;
-  fileCase.seal = { code: sealCode(hash), hash, sealedAt, sealedBy };
+function iso(value: Date) {
+  return value.toISOString();
 }
 
-function buildSeed(): DB {
-  const passwordHash = hashPassword("bridge");
-  const enroll: FormTemplate = {
-    id: "form_enroll",
-    orgId: "org_northbridge",
-    title: "Enrollment guarantee",
-    description:
-      "A graduate place is confirmed only after the applicant, a guarantor, and an employer have each written their part, and three officers have signed in order.",
-    status: "published",
-    createdAt: "2026-09-12T08:00:00.000Z",
-    updatedAt: "2026-09-12T08:00:00.000Z",
-    sections: [
-      {
-        id: "sec_applicant",
-        title: "Applicant",
-        description: "The person asking for the place.",
-        filledBy: "Applicant",
-        fields: [
-          { id: "f_app_name", label: "Full name", type: "text", required: true },
-          { id: "f_app_nid", label: "National ID", type: "text", required: true },
-          { id: "f_app_program", label: "Program", type: "text", required: true },
-          { id: "f_app_start", label: "Start date", type: "date", required: true },
-          { id: "f_app_email", label: "Email", type: "email", required: true },
-        ],
-      },
-      {
-        id: "sec_guarantor",
-        title: "Guarantor",
-        description: "Someone who stands behind the applicant.",
-        filledBy: "Guarantor",
-        fields: [
-          { id: "f_gua_name", label: "Full name", type: "text", required: true },
-          { id: "f_gua_rel", label: "Relationship", type: "text", required: true },
-          { id: "f_gua_phone", label: "Phone", type: "phone", required: true },
-          { id: "f_gua_nid", label: "National ID", type: "text", required: true },
-        ],
-      },
-      {
-        id: "sec_employer",
-        title: "Employer",
-        description: "Supporting facts from the workplace.",
-        filledBy: "Employer",
-        fields: [
-          { id: "f_emp_name", label: "Employer", type: "text", required: true },
-          { id: "f_emp_title", label: "Job title", type: "text", required: true },
-          { id: "f_emp_income", label: "Monthly income", type: "number", required: true },
-        ],
-      },
-    ],
-    approvers: [
-      { id: "step_supervisor", role: "Supervisor", order: 1 },
-      { id: "step_head", role: "Department head", order: 2 },
-      { id: "step_registrar", role: "Registrar", order: 3 },
-    ],
-  };
+export async function readDb(): Promise<DB> {
+  const database = getDb();
+  const [
+    userRows,
+    orgRows,
+    membershipRows,
+    roleRows,
+    assignmentRows,
+    formRows,
+    sectionRows,
+    fieldRows,
+    approverRows,
+    caseRows,
+    responseRows,
+    approvalRows,
+    auditRows,
+    sealRows,
+    agreementRows,
+    datasetRows,
+    datasetFieldRows,
+    inviteRows,
+    accessRows,
+  ] = await Promise.all([
+    database.select().from(schema.user),
+    database.select().from(schema.organization),
+    database.select().from(schema.membership),
+    database.select().from(schema.officeRole),
+    database.select().from(schema.roleAssignment),
+    database.select().from(schema.form),
+    database.select().from(schema.formSection).orderBy(asc(schema.formSection.position)),
+    database.select().from(schema.formField).orderBy(asc(schema.formField.position)),
+    database.select().from(schema.formApprover).orderBy(asc(schema.formApprover.position)),
+    database.select().from(schema.caseFile),
+    database.select().from(schema.caseResponse),
+    database.select().from(schema.caseApproval),
+    database.select().from(schema.caseAudit).orderBy(asc(schema.caseAudit.at)),
+    database.select().from(schema.seal),
+    database.select().from(schema.agreement),
+    database.select().from(schema.agreementDataset),
+    database.select().from(schema.agreementField),
+    database.select().from(schema.invite),
+    database.select().from(schema.accessEvent).orderBy(asc(schema.accessEvent.at)),
+  ]);
 
-  const residence: FormTemplate = {
-    id: "form_residence",
-    orgId: "org_harbor",
-    title: "Residence certificate",
-    description:
-      "A resident and a landlord confirm an address. The district clerk signs, then the registrar seals it.",
-    status: "published",
-    createdAt: "2026-09-20T08:00:00.000Z",
-    updatedAt: "2026-09-20T08:00:00.000Z",
-    sections: [
-      {
-        id: "sec_resident",
-        title: "Resident",
-        description: "The person who lives at the address.",
-        filledBy: "Resident",
-        fields: [
-          { id: "f_res_name", label: "Full name", type: "text", required: true },
-          { id: "f_res_nid", label: "National ID", type: "text", required: true },
-          {
-            id: "f_res_district",
-            label: "District",
-            type: "select",
-            required: true,
-            options: ["Old Town", "Harbor East", "North Quay"],
-          },
-          { id: "f_res_address", label: "Address", type: "textarea", required: true },
-          { id: "f_res_purpose", label: "Purpose", type: "text", required: true },
-        ],
-      },
-      {
-        id: "sec_landlord",
-        title: "Landlord",
-        description: "Confirmation from the person who holds the property.",
-        filledBy: "Landlord",
-        fields: [
-          { id: "f_lan_name", label: "Full name", type: "text", required: true },
-          { id: "f_lan_property", label: "Property ID", type: "text", required: true },
-          { id: "f_lan_since", label: "Tenancy started", type: "date", required: true },
-          {
-            id: "f_lan_confirm",
-            label: "Occupancy",
-            type: "select",
-            required: true,
-            options: ["I confirm they live here", "I cannot confirm"],
-          },
-        ],
-      },
-    ],
-    approvers: [
-      { id: "step_clerk", role: "District clerk", order: 1 },
-      { id: "step_harb_reg", role: "Registrar", order: 2 },
-    ],
-  };
+  const membershipByUser = new Map(membershipRows.map((row) => [row.userId, row]));
+  const roleName = new Map(roleRows.map((row) => [row.id, row.name]));
 
-  const referral: FormTemplate = {
-    id: "form_referral",
-    orgId: "org_linden",
-    title: "Student health clearance",
-    description:
-      "A clinic records a clearance. The attending physician signs, then the records office seals it.",
-    status: "published",
-    createdAt: "2026-10-01T08:00:00.000Z",
-    updatedAt: "2026-10-01T08:00:00.000Z",
-    sections: [
-      {
-        id: "sec_patient",
-        title: "Patient",
-        description: "Identity as given to the clinic.",
-        filledBy: "Patient",
-        fields: [
-          { id: "f_pat_name", label: "Full name", type: "text", required: true },
-          { id: "f_pat_nid", label: "National ID", type: "text", required: true },
-          { id: "f_pat_dob", label: "Date of birth", type: "date", required: true },
-          { id: "f_pat_school", label: "University", type: "text", required: true },
-        ],
-      },
-      {
-        id: "sec_clinic",
-        title: "Referring clinic",
-        description: "The clinical note that travels with the clearance.",
-        filledBy: "Clinic",
-        fields: [
-          { id: "f_cli_name", label: "Clinic", type: "text", required: true },
-          { id: "f_cli_who", label: "Clinician", type: "text", required: true },
-          { id: "f_cli_reason", label: "Clearance", type: "textarea", required: true },
-          { id: "f_cli_date", label: "Visit date", type: "date", required: true },
-        ],
-      },
-    ],
-    approvers: [
-      { id: "step_physician", role: "Attending physician", order: 1 },
-      { id: "step_records", role: "Records office", order: 2 },
-    ],
+  const db: DB = {
+    users: userRows.flatMap((row) => {
+      const membership = membershipByUser.get(row.id);
+      if (!membership) return [];
+      return [
+        {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          passwordHash: "",
+          nationalId: row.nationalId,
+          phone: row.phone,
+          orgId: membership.organizationId,
+          role: membership.access,
+          title: row.title,
+        },
+      ];
+    }),
+    orgs: orgRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      sector: row.sector,
+      city: row.city,
+    })),
+    roles: roleRows.map((row) => ({
+      id: row.id,
+      orgId: row.organizationId,
+      name: row.name,
+      description: row.description,
+    })),
+    assignments: assignmentRows.map((row) => ({ userId: row.userId, roleId: row.roleId })),
+    forms: formRows.map((row) => ({
+      id: row.id,
+      orgId: row.organizationId,
+      title: row.title,
+      description: row.description,
+      status: row.status,
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+      sections: sectionRows
+        .filter((section) => section.formId === row.id)
+        .map((section) => ({
+          id: section.id,
+          title: section.title,
+          description: section.description,
+          roleId: section.roleId,
+          filledBy: roleName.get(section.roleId) ?? "Unknown role",
+          fields: fieldRows
+            .filter((field) => field.sectionId === section.id)
+            .map((field) => ({
+              id: field.id,
+              label: field.label,
+              type: field.type as FieldType,
+              required: field.required,
+              placeholder: field.placeholder ?? undefined,
+              options: field.options ?? undefined,
+            })),
+        })),
+      approvers: approverRows
+        .filter((step) => step.formId === row.id)
+        .map((step, index) => ({
+          id: step.id,
+          roleId: step.roleId,
+          role: roleName.get(step.roleId) ?? "Unknown role",
+          order: index + 1,
+        })),
+    })),
+    cases: caseRows.map((row) => {
+      const stamp = sealRows.find((item) => item.caseId === row.id);
+      return {
+        id: row.id,
+        orgId: row.organizationId,
+        formId: row.formId,
+        title: row.title,
+        status: row.status,
+        responses: responseRows
+          .filter((response) => response.caseId === row.id)
+          .map((response) => ({
+            sectionId: response.sectionId,
+            userId: response.userId,
+            values: response.values,
+            completedAt: iso(response.completedAt),
+          })),
+        approvals: approvalRows
+          .filter((approval) => approval.caseId === row.id)
+          .map((approval) => ({
+            stepId: approval.stepId,
+            userId: approval.userId,
+            decision: approval.decision,
+            comment: approval.comment,
+            signedAt: iso(approval.signedAt),
+          })),
+        audit: auditRows
+          .filter((event) => event.caseId === row.id)
+          .map((event) => ({
+            id: event.id,
+            at: iso(event.at),
+            actorId: event.actorId,
+            action: event.action,
+            detail: event.detail,
+          })),
+        createdBy: row.createdBy,
+        createdAt: iso(row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        seal: stamp
+          ? {
+              code: stamp.code,
+              hash: stamp.hash,
+              sealedAt: iso(stamp.sealedAt),
+              sealedBy: stamp.sealedBy,
+            }
+          : undefined,
+      };
+    }),
+    agreements: agreementRows.map((row) => ({
+      id: row.id,
+      proposerOrgId: row.proposerOrgId,
+      partnerOrgId: row.partnerOrgId,
+      status: row.status,
+      direction: row.direction,
+      datasets: datasetRows
+        .filter((dataset) => dataset.agreementId === row.id)
+        .map((dataset) => ({
+          orgId: dataset.organizationId,
+          formId: dataset.formId,
+          fieldIds: datasetFieldRows
+            .filter((field) => field.datasetId === dataset.id)
+            .map((field) => field.fieldId),
+        })),
+      purpose: row.purpose,
+      terms: row.terms,
+      createdBy: row.createdBy,
+      createdAt: iso(row.createdAt),
+      decidedAt: row.decidedAt ? iso(row.decidedAt) : undefined,
+    })),
+    invites: inviteRows.map((row) => ({
+      token: row.token,
+      caseId: row.caseId,
+      sectionId: row.sectionId,
+      createdBy: row.createdBy,
+      createdAt: iso(row.createdAt),
+    })),
+    accessLog: accessRows.map((row) => ({
+      id: row.id,
+      at: iso(row.at),
+      actorId: row.actorId,
+      agreementId: row.agreementId,
+      detail: row.detail,
+    })),
   };
-
-  const leila: CaseFile = {
-    id: "case_leila_enroll",
-    orgId: "org_northbridge",
-    formId: "form_enroll",
-    title: "Leila Karimi — graduate enrollment",
-    status: "approving",
-    responses: [
-      response("sec_applicant", "user_leila", "2026-10-02T09:24:00.000Z", {
-        f_app_name: "Leila Karimi",
-        f_app_nid: "049-221-1183",
-        f_app_program: "MSc Architecture",
-        f_app_start: "2026-09-01",
-        f_app_email: "leila@northbridge.edu",
-      }),
-      response("sec_guarantor", "user_reza", "2026-10-03T14:05:00.000Z", {
-        f_gua_name: "Reza Naderi",
-        f_gua_rel: "Brother",
-        f_gua_phone: "+98 21 555 0142",
-        f_gua_nid: "112-908-3341",
-      }),
-      response("sec_employer", "user_nima", "2026-10-04T08:40:00.000Z", {
-        f_emp_name: "Kish Engineering",
-        f_emp_title: "Junior designer",
-        f_emp_income: "42000000",
-      }),
-    ],
-    approvals: [
-      {
-        stepId: "step_supervisor",
-        userId: "user_amira",
-        decision: "signed",
-        comment: "Program and start date match the faculty list.",
-        signedAt: "2026-10-06T10:12:00.000Z",
-      },
-      {
-        stepId: "step_head",
-        userId: "user_amira",
-        decision: "signed",
-        comment: "Guarantor and employer sections are complete.",
-        signedAt: "2026-10-07T11:02:00.000Z",
-      },
-      {
-        stepId: "step_registrar",
-        userId: "user_amira",
-        decision: "signed",
-        comment: "Sealing the enrollment file.",
-        signedAt: "2026-10-07T11:06:00.000Z",
-      },
-    ],
-    audit: [
-      {
-        id: "aud_1",
-        at: "2026-10-02T09:10:00.000Z",
-        actorId: "user_amira",
-        action: "Opened",
-        detail: "Case opened from Enrollment guarantee.",
-      },
-      {
-        id: "aud_2",
-        at: "2026-10-02T09:24:00.000Z",
-        actorId: "user_leila",
-        action: "Completed Applicant",
-        detail: "The applicant wrote their own section.",
-      },
-      {
-        id: "aud_3",
-        at: "2026-10-03T14:05:00.000Z",
-        actorId: "user_reza",
-        action: "Completed Guarantor",
-        detail: "Filled from an invite link.",
-      },
-      {
-        id: "aud_4",
-        at: "2026-10-04T08:40:00.000Z",
-        actorId: "user_nima",
-        action: "Completed Employer",
-        detail: "Filled from an invite link.",
-      },
-      {
-        id: "aud_5",
-        at: "2026-10-06T10:12:00.000Z",
-        actorId: "user_amira",
-        action: "Signed as Supervisor",
-        detail: "Program and start date match the faculty list.",
-      },
-      {
-        id: "aud_6",
-        at: "2026-10-07T11:02:00.000Z",
-        actorId: "user_amira",
-        action: "Signed as Department head",
-        detail: "Guarantor and employer sections are complete.",
-      },
-      {
-        id: "aud_7",
-        at: "2026-10-07T11:06:00.000Z",
-        actorId: "user_amira",
-        action: "Sealed",
-        detail: "The record was sealed and given a verification code.",
-      },
-    ],
-    createdBy: "user_amira",
-    createdAt: "2026-10-02T09:10:00.000Z",
-    updatedAt: "2026-10-07T11:06:00.000Z",
-  };
-  seal(leila, "2026-10-07T11:06:00.000Z", "user_amira");
-
-  const scholar: CaseFile = {
-    id: "case_scholar",
-    orgId: "org_northbridge",
-    formId: "form_enroll",
-    title: "Visitor scholar — Dr. Homa Azimi",
-    status: "approving",
-    responses: [
-      response("sec_applicant", "user_amira", "2026-11-18T09:00:00.000Z", {
-        f_app_name: "Homa Azimi",
-        f_app_nid: "880-112-0045",
-        f_app_program: "Visiting research, architecture",
-        f_app_start: "2027-01-15",
-        f_app_email: "homa.azimi@example.com",
-      }),
-      response("sec_guarantor", "user_amira", "2026-11-18T09:12:00.000Z", {
-        f_gua_name: "Faculty of Architecture",
-        f_gua_rel: "Host faculty",
-        f_gua_phone: "+98 31 555 0100",
-        f_gua_nid: "ORG-NORTHBRIDGE",
-      }),
-      response("sec_employer", "user_amira", "2026-11-18T09:16:00.000Z", {
-        f_emp_name: "Shiraz School of Art",
-        f_emp_title: "Associate professor",
-        f_emp_income: "0",
-      }),
-    ],
-    approvals: [
-      {
-        stepId: "step_supervisor",
-        userId: "user_amira",
-        decision: "signed",
-        comment: "Host faculty confirmed the visit.",
-        signedAt: "2026-11-19T08:30:00.000Z",
-      },
-    ],
-    audit: [
-      {
-        id: "aud_s1",
-        at: "2026-11-18T08:50:00.000Z",
-        actorId: "user_amira",
-        action: "Opened",
-        detail: "Case opened from Enrollment guarantee.",
-      },
-      {
-        id: "aud_s2",
-        at: "2026-11-18T09:16:00.000Z",
-        actorId: "user_amira",
-        action: "Sections completed",
-        detail: "Entered at the desk while the visitor was present.",
-      },
-      {
-        id: "aud_s3",
-        at: "2026-11-18T09:20:00.000Z",
-        actorId: "user_amira",
-        action: "Sent for approval",
-        detail: "Every section is complete.",
-      },
-      {
-        id: "aud_s4",
-        at: "2026-11-19T08:30:00.000Z",
-        actorId: "user_amira",
-        action: "Signed as Supervisor",
-        detail: "Host faculty confirmed the visit.",
-      },
-    ],
-    createdBy: "user_amira",
-    createdAt: "2026-11-18T08:50:00.000Z",
-    updatedAt: "2026-11-19T08:30:00.000Z",
-  };
-
-  const residenceCase: CaseFile = {
-    id: "case_leila_residence",
-    orgId: "org_harbor",
-    formId: "form_residence",
-    title: "Residence certificate — Leila Karimi",
-    status: "approving",
-    responses: [
-      response("sec_resident", "user_leila", "2026-10-18T10:00:00.000Z", {
-        f_res_name: "Leila Karimi",
-        f_res_nid: "049-221-1183",
-        f_res_district: "Old Town",
-        f_res_address: "14 Laleh Lane, third floor",
-        f_res_purpose: "University enrollment",
-      }),
-      response("sec_landlord", "user_hassan", "2026-10-18T10:20:00.000Z", {
-        f_lan_name: "Hassan Nouri",
-        f_lan_property: "HT-441",
-        f_lan_since: "2024-02-01",
-        f_lan_confirm: "I confirm they live here",
-      }),
-    ],
-    approvals: [
-      {
-        stepId: "step_clerk",
-        userId: "user_hassan",
-        decision: "signed",
-        comment: "Address matches the property register.",
-        signedAt: "2026-10-20T09:00:00.000Z",
-      },
-      {
-        stepId: "step_harb_reg",
-        userId: "user_hassan",
-        decision: "signed",
-        comment: "Sealing the residence certificate.",
-        signedAt: "2026-10-20T09:04:00.000Z",
-      },
-    ],
-    audit: [
-      {
-        id: "aud_r1",
-        at: "2026-10-18T09:40:00.000Z",
-        actorId: "user_hassan",
-        action: "Opened",
-        detail: "Case opened from Residence certificate.",
-      },
-      {
-        id: "aud_r2",
-        at: "2026-10-20T09:04:00.000Z",
-        actorId: "user_hassan",
-        action: "Sealed",
-        detail: "The record was sealed and given a verification code.",
-      },
-    ],
-    createdBy: "user_hassan",
-    createdAt: "2026-10-18T09:40:00.000Z",
-    updatedAt: "2026-10-20T09:04:00.000Z",
-  };
-  seal(residenceCase, "2026-10-20T09:04:00.000Z", "user_hassan");
-
-  const openResidence: CaseFile = {
-    id: "case_residence_open",
-    orgId: "org_harbor",
-    formId: "form_residence",
-    title: "Residence certificate — Kian Rahimi",
-    status: "open",
-    responses: [
-      response("sec_resident", "user_hassan", "2026-11-18T13:10:00.000Z", {
-        f_res_name: "Kian Rahimi",
-        f_res_nid: "220-198-7761",
-        f_res_district: "Harbor East",
-        f_res_address: "8 Quay Road",
-        f_res_purpose: "School transfer",
-      }),
-    ],
-    approvals: [],
-    audit: [
-      {
-        id: "aud_o1",
-        at: "2026-11-18T13:00:00.000Z",
-        actorId: "user_hassan",
-        action: "Opened",
-        detail: "Case opened from Residence certificate.",
-      },
-      {
-        id: "aud_o2",
-        at: "2026-11-18T13:10:00.000Z",
-        actorId: "user_hassan",
-        action: "Completed Resident",
-        detail: "Entered at the counter.",
-      },
-    ],
-    createdBy: "user_hassan",
-    createdAt: "2026-11-18T13:00:00.000Z",
-    updatedAt: "2026-11-18T13:10:00.000Z",
-  };
-
-  const clearance: CaseFile = {
-    id: "case_leila_referral",
-    orgId: "org_linden",
-    formId: "form_referral",
-    title: "Health clearance — Leila Karimi",
-    status: "approving",
-    responses: [
-      response("sec_patient", "user_sara", "2026-11-12T08:20:00.000Z", {
-        f_pat_name: "Leila Karimi",
-        f_pat_nid: "049-221-1183",
-        f_pat_dob: "2001-04-19",
-        f_pat_school: "Northbridge University",
-      }),
-      response("sec_clinic", "user_sara", "2026-11-12T08:28:00.000Z", {
-        f_cli_name: "St. Linden student clinic",
-        f_cli_who: "Dr. Sara Lind",
-        f_cli_reason: "Fit for enrollment. No restrictions.",
-        f_cli_date: "2026-11-12",
-      }),
-    ],
-    approvals: [
-      {
-        stepId: "step_physician",
-        userId: "user_sara",
-        decision: "signed",
-        comment: "Examined in clinic this morning.",
-        signedAt: "2026-11-12T08:40:00.000Z",
-      },
-      {
-        stepId: "step_records",
-        userId: "user_sara",
-        decision: "signed",
-        comment: "Sealing the clearance.",
-        signedAt: "2026-11-12T08:44:00.000Z",
-      },
-    ],
-    audit: [
-      {
-        id: "aud_c1",
-        at: "2026-11-12T08:10:00.000Z",
-        actorId: "user_sara",
-        action: "Opened",
-        detail: "Case opened from Student health clearance.",
-      },
-      {
-        id: "aud_c2",
-        at: "2026-11-12T08:44:00.000Z",
-        actorId: "user_sara",
-        action: "Sealed",
-        detail: "The record was sealed and given a verification code.",
-      },
-    ],
-    createdBy: "user_sara",
-    createdAt: "2026-11-12T08:10:00.000Z",
-    updatedAt: "2026-11-12T08:44:00.000Z",
-  };
-  seal(clearance, "2026-11-12T08:44:00.000Z", "user_sara");
-
-  return {
-    orgs: [
-      {
-        id: "org_northbridge",
-        name: "Northbridge University",
-        sector: "University",
-        city: "Isfahan",
-      },
-      {
-        id: "org_harbor",
-        name: "Harbor Municipal Registry",
-        sector: "Municipality",
-        city: "Bandar Abbas",
-      },
-      {
-        id: "org_linden",
-        name: "St. Linden Hospital",
-        sector: "Hospital",
-        city: "Shiraz",
-      },
-      {
-        id: "org_kish",
-        name: "Kish Engineering",
-        sector: "Company",
-        city: "Kish",
-      },
-    ],
-    users: [
-      {
-        id: "user_amira",
-        name: "Amira Rahimi",
-        email: "amira@northbridge.edu",
-        passwordHash,
-        nationalId: "001-884-2201",
-        phone: "+98 31 555 0101",
-        orgId: "org_northbridge",
-        role: "admin",
-        title: "Registrar",
-      },
-      {
-        id: "user_leila",
-        name: "Leila Karimi",
-        email: "leila@northbridge.edu",
-        passwordHash,
-        nationalId: "049-221-1183",
-        phone: "+98 21 555 0190",
-        orgId: "org_northbridge",
-        role: "member",
-        title: "Applicant",
-      },
-      {
-        id: "user_hassan",
-        name: "Hassan Nouri",
-        email: "hassan@harbor.gov",
-        passwordHash,
-        nationalId: "330-100-8821",
-        phone: "+98 76 555 0133",
-        orgId: "org_harbor",
-        role: "admin",
-        title: "District clerk",
-      },
-      {
-        id: "user_reza",
-        name: "Reza Naderi",
-        email: "reza@harbor.gov",
-        passwordHash,
-        nationalId: "112-908-3341",
-        phone: "+98 21 555 0142",
-        orgId: "org_harbor",
-        role: "member",
-        title: "Resident",
-      },
-      {
-        id: "user_sara",
-        name: "Sara Lind",
-        email: "sara@stlinden.org",
-        passwordHash,
-        nationalId: "774-220-0199",
-        phone: "+98 71 555 0177",
-        orgId: "org_linden",
-        role: "admin",
-        title: "Records officer",
-      },
-      {
-        id: "user_nima",
-        name: "Nima Soltani",
-        email: "nima@kish.example",
-        passwordHash,
-        nationalId: "615-003-7782",
-        phone: "+98 76 555 0160",
-        orgId: "org_kish",
-        role: "admin",
-        title: "HR officer",
-      },
-    ],
-    forms: [enroll, residence, referral],
-    cases: [leila, scholar, residenceCase, openResidence, clearance],
-    agreements: [
-      {
-        id: "agr_residence",
-        proposerOrgId: "org_northbridge",
-        partnerOrgId: "org_harbor",
-        status: "active",
-        direction: "mutual",
-        datasets: [
-          {
-            orgId: "org_northbridge",
-            formId: "form_enroll",
-            fieldIds: ["f_app_name", "f_app_nid", "f_app_program"],
-          },
-          {
-            orgId: "org_harbor",
-            formId: "form_residence",
-            fieldIds: ["f_res_name", "f_res_nid", "f_res_district", "f_res_purpose"],
-          },
-        ],
-        purpose:
-          "Check a student's sealed residence certificate against enrollment without sending them back for a paper copy.",
-        terms:
-          "Only sealed records. Only the fields listed. Either office may revoke this at any time. Values stay in the office that collected them; the other office reads a copy under this agreement.",
-        createdBy: "user_amira",
-        createdAt: "2026-10-21T09:00:00.000Z",
-        decidedAt: "2026-10-22T11:30:00.000Z",
-      },
-      {
-        id: "agr_health",
-        proposerOrgId: "org_linden",
-        partnerOrgId: "org_northbridge",
-        status: "proposed",
-        direction: "mutual",
-        datasets: [
-          {
-            orgId: "org_linden",
-            formId: "form_referral",
-            fieldIds: ["f_pat_name", "f_pat_nid", "f_pat_school"],
-          },
-          {
-            orgId: "org_northbridge",
-            formId: "form_enroll",
-            fieldIds: ["f_app_name", "f_app_nid", "f_app_program"],
-          },
-        ],
-        purpose:
-          "Match a sealed health clearance to a sealed enrollment, so neither office retypes the other's record.",
-        terms:
-          "Identity fields only. Clinical notes stay at the hospital. Either side may decline or later revoke.",
-        createdBy: "user_sara",
-        createdAt: "2026-11-19T15:00:00.000Z",
-      },
-    ],
-    invites: [
-      {
-        token: "landlord-demo",
-        caseId: "case_residence_open",
-        sectionId: "sec_landlord",
-        createdBy: "user_hassan",
-        createdAt: "2026-11-18T13:12:00.000Z",
-      },
-    ],
-    accessLog: [
-      {
-        id: "acc_1",
-        at: "2026-11-20T08:15:00.000Z",
-        actorId: "user_amira",
-        agreementId: "agr_residence",
-        detail: "Opened Harbor Municipal Registry records under the residence agreement.",
-      },
-    ],
-  };
+  return db;
 }
 
-export function readDb(): DB {
-  if (!fs.existsSync(file)) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const seeded = buildSeed();
-    fs.writeFileSync(file, JSON.stringify(seeded, null, 2));
-    return seeded;
-  }
-  return JSON.parse(fs.readFileSync(file, "utf8")) as DB;
-}
-
-export function updateDb<T>(mutate: (db: DB) => T): T {
-  const db = readDb();
-  const result = mutate(db);
-  fs.writeFileSync(file, JSON.stringify(db, null, 2));
-  return result;
-}
-
-export function audit(
-  db: DB,
-  partial: { actorId: string; action: string; detail: string },
+async function audit(
+  tx: Transaction,
+  caseId: string,
+  at: Date,
+  actorId: string,
+  action: string,
+  detail: string,
 ) {
-  return {
+  await tx.insert(schema.caseAudit).values({
     id: newId("aud"),
-    at: new Date().toISOString(),
-    ...partial,
-  };
+    caseId,
+    at,
+    actorId,
+    action,
+    detail,
+  });
+}
+
+export async function createOfficeForUser(input: {
+  userId: string;
+  orgName: string;
+  sector: string;
+  city: string;
+  title: string;
+}) {
+  const now = new Date();
+  const orgId = newId("org");
+  const roleId = newId("role");
+  await getDb().transaction(async (tx) => {
+    await tx.insert(schema.organization).values({
+      id: orgId,
+      name: input.orgName,
+      sector: input.sector,
+      city: input.city,
+      createdAt: now,
+    });
+    await tx.insert(schema.membership).values({
+      id: newId("mem"),
+      organizationId: orgId,
+      userId: input.userId,
+      access: "admin",
+    });
+    await tx.insert(schema.officeRole).values({
+      id: roleId,
+      organizationId: orgId,
+      name: input.title,
+      description: "Created with the office.",
+    });
+    await tx.insert(schema.roleAssignment).values({ roleId, userId: input.userId });
+  });
+}
+
+export async function addColleague(input: {
+  orgId: string;
+  name: string;
+  email: string;
+  password: string;
+  title: string;
+  access: "admin" | "member";
+  roleIds: string[];
+}): Promise<"ok" | "email" | "role"> {
+  const database = getDb();
+  const existing = await database
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.email, input.email));
+  if (existing.length) return "email";
+  const roles = await database
+    .select({ id: schema.officeRole.id })
+    .from(schema.officeRole)
+    .where(eq(schema.officeRole.organizationId, input.orgId));
+  const allowed = new Set(roles.map((role) => role.id));
+  if (input.roleIds.some((roleId) => !allowed.has(roleId))) return "role";
+  const now = new Date();
+  const userId = newId("user");
+  const password = await hashPassword(input.password);
+  await database.transaction(async (tx) => {
+    await tx.insert(schema.user).values({
+      id: userId,
+      name: input.name,
+      email: input.email,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+      title: input.title,
+      nationalId: "",
+      phone: "",
+    });
+    await tx.insert(schema.account).values({
+      id: newId("acc"),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.insert(schema.membership).values({
+      id: newId("mem"),
+      organizationId: input.orgId,
+      userId,
+      access: input.access,
+    });
+    if (input.roleIds.length) {
+      await tx.insert(schema.roleAssignment).values(
+        input.roleIds.map((roleId) => ({ roleId, userId })),
+      );
+    }
+  });
+  return "ok";
+}
+
+export async function setColleague(input: {
+  orgId: string;
+  userId: string;
+  access: "admin" | "member";
+  roleIds: string[];
+}): Promise<"ok" | "missing" | "last-admin" | "role"> {
+  return getDb().transaction(async (tx) => {
+    const [member] = await tx
+      .select()
+      .from(schema.membership)
+      .where(and(eq(schema.membership.userId, input.userId), eq(schema.membership.organizationId, input.orgId)))
+      .for("update");
+    if (!member) return "missing";
+    const admins = await tx
+      .select({ userId: schema.membership.userId })
+      .from(schema.membership)
+      .where(and(eq(schema.membership.organizationId, input.orgId), eq(schema.membership.access, "admin")));
+    if (member.access === "admin" && input.access === "member" && admins.length < 2) return "last-admin";
+    const roles = await tx
+      .select({ id: schema.officeRole.id })
+      .from(schema.officeRole)
+      .where(eq(schema.officeRole.organizationId, input.orgId));
+    const allowed = new Set(roles.map((role) => role.id));
+    if (input.roleIds.some((roleId) => !allowed.has(roleId))) return "role";
+    await tx
+      .update(schema.membership)
+      .set({ access: input.access })
+      .where(eq(schema.membership.id, member.id));
+    if (allowed.size) {
+      await tx
+        .delete(schema.roleAssignment)
+        .where(
+          and(
+            eq(schema.roleAssignment.userId, input.userId),
+            inArray(schema.roleAssignment.roleId, [...allowed]),
+          ),
+        );
+    }
+    if (input.roleIds.length) {
+      await tx.insert(schema.roleAssignment).values(
+        input.roleIds.map((roleId) => ({ roleId, userId: input.userId })),
+      );
+    }
+    return "ok";
+  });
+}
+
+export async function createRole(input: { orgId: string; name: string; description: string }) {
+  await getDb().insert(schema.officeRole).values({
+    id: newId("role"),
+    organizationId: input.orgId,
+    name: input.name,
+    description: input.description,
+  });
+}
+
+export async function deleteRole(orgId: string, roleId: string): Promise<string | null> {
+  const database = getDb();
+  const [role] = await database
+    .select()
+    .from(schema.officeRole)
+    .where(and(eq(schema.officeRole.id, roleId), eq(schema.officeRole.organizationId, orgId)));
+  if (!role) return "That role is not in your office.";
+  const used = await database
+    .select({ title: schema.form.title })
+    .from(schema.formSection)
+    .innerJoin(schema.form, eq(schema.form.id, schema.formSection.formId))
+    .where(eq(schema.formSection.roleId, roleId));
+  const signing = await database
+    .select({ title: schema.form.title })
+    .from(schema.formApprover)
+    .innerJoin(schema.form, eq(schema.form.id, schema.formApprover.formId))
+    .where(eq(schema.formApprover.roleId, roleId));
+  const titles = [...new Set([...used, ...signing].map((row) => row.title))];
+  if (titles.length) return `${role.name} is still on ${titles.join(", ")}.`;
+  await database.delete(schema.officeRole).where(eq(schema.officeRole.id, roleId));
+  return null;
+}
+
+export async function insertForm(input: {
+  orgId: string;
+  userId: string;
+  roleId: string;
+}) {
+  const now = new Date();
+  const id = newId("form");
+  await getDb().transaction(async (tx) => {
+    await tx.insert(schema.form).values({
+      id,
+      organizationId: input.orgId,
+      title: "Untitled form",
+      description: "",
+      status: "draft",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const sectionId = newId("sec");
+    await tx.insert(schema.formSection).values({
+      id: sectionId,
+      formId: id,
+      title: "Applicant",
+      description: "",
+      roleId: input.roleId,
+      position: 0,
+    });
+    await tx.insert(schema.formField).values({
+      id: newId("fld"),
+      sectionId,
+      label: "Full name",
+      type: "text",
+      required: true,
+      position: 0,
+    });
+    await tx.insert(schema.formApprover).values({
+      id: newId("step"),
+      formId: id,
+      roleId: input.roleId,
+      position: 0,
+    });
+  });
+  return id;
+}
+
+export async function replaceForm(input: {
+  id: string;
+  orgId: string;
+  title: string;
+  description: string;
+  status: "draft" | "published";
+  sections: Section[];
+  approvers: { id: string; roleId: string }[];
+}): Promise<"ok" | "missing" | "role"> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(schema.form)
+      .where(and(eq(schema.form.id, input.id), eq(schema.form.organizationId, input.orgId)));
+    if (!current) return "missing";
+    const roles = await tx
+      .select({ id: schema.officeRole.id })
+      .from(schema.officeRole)
+      .where(eq(schema.officeRole.organizationId, input.orgId));
+    const allowed = new Set(roles.map((role) => role.id));
+    const wanted = [...input.sections.map((section) => section.roleId), ...input.approvers.map((step) => step.roleId)];
+    if (wanted.some((roleId) => !allowed.has(roleId))) return "role";
+    const now = new Date();
+    await tx
+      .update(schema.form)
+      .set({
+        title: input.title,
+        description: input.description,
+        status: input.status,
+        updatedAt: now,
+      })
+      .where(eq(schema.form.id, input.id));
+    const existing = await tx
+      .select({ id: schema.formSection.id })
+      .from(schema.formSection)
+      .where(eq(schema.formSection.formId, input.id));
+    if (existing.length) {
+      await tx.delete(schema.formField).where(
+        inArray(
+          schema.formField.sectionId,
+          existing.map((section) => section.id),
+        ),
+      );
+    }
+    await tx.delete(schema.formSection).where(eq(schema.formSection.formId, input.id));
+    await tx.delete(schema.formApprover).where(eq(schema.formApprover.formId, input.id));
+    for (const [index, section] of input.sections.entries()) {
+      await tx.insert(schema.formSection).values({
+        id: section.id,
+        formId: input.id,
+        title: section.title,
+        description: section.description,
+        roleId: section.roleId,
+        position: index,
+      });
+      if (section.fields.length) {
+        await tx.insert(schema.formField).values(
+          section.fields.map((field, fieldIndex) => ({
+            id: field.id,
+            sectionId: section.id,
+            label: field.label,
+            type: field.type,
+            required: field.required,
+            placeholder: field.placeholder,
+            options: field.type === "select" ? field.options ?? [] : null,
+            position: fieldIndex,
+          })),
+        );
+      }
+    }
+    await tx.insert(schema.formApprover).values(
+      input.approvers.map((step, index) => ({
+        id: step.id,
+        formId: input.id,
+        roleId: step.roleId,
+        position: index,
+      })),
+    );
+    return "ok";
+  });
+}
+
+export async function openCaseRecord(input: { orgId: string; userId: string; formId: string; title: string }) {
+  const now = new Date();
+  const id = newId("case");
+  await getDb().transaction(async (tx) => {
+    await tx.insert(schema.caseFile).values({
+      id,
+      organizationId: input.orgId,
+      formId: input.formId,
+      title: input.title,
+      status: "open",
+      createdBy: input.userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await audit(tx, id, now, input.userId, "Opened", `Case opened from ${input.title}.`);
+  });
+  return id;
+}
+
+export async function saveSectionResponse(input: {
+  caseId: string;
+  sectionId: string;
+  userId: string;
+  orgId: string;
+  roleIds: string[];
+  token: string;
+  values: Record<string, string>;
+  action: string;
+  detail: string;
+}): Promise<"ok" | "missing" | "locked" | "forbidden"> {
+  return getDb().transaction(async (tx) => {
+    const [file] = await tx.select().from(schema.caseFile).where(eq(schema.caseFile.id, input.caseId)).for("update");
+    if (!file) return "missing";
+    if (file.status === "sealed" || file.status === "approving") return "locked";
+    const [section] = await tx
+      .select()
+      .from(schema.formSection)
+      .where(and(eq(schema.formSection.id, input.sectionId), eq(schema.formSection.formId, file.formId)));
+    if (!section) return "missing";
+    const sameOffice = file.organizationId === input.orgId;
+    if (sameOffice) {
+      if (!input.roleIds.includes(section.roleId)) return "forbidden";
+    } else {
+      const [link] = await tx
+        .select({ token: schema.invite.token })
+        .from(schema.invite)
+        .where(
+          and(
+            eq(schema.invite.token, input.token),
+            eq(schema.invite.caseId, input.caseId),
+            eq(schema.invite.sectionId, input.sectionId),
+          ),
+        );
+      if (!link) return "forbidden";
+    }
+    const now = new Date();
+    const [existing] = await tx
+      .select({ id: schema.caseResponse.id })
+      .from(schema.caseResponse)
+      .where(and(eq(schema.caseResponse.caseId, input.caseId), eq(schema.caseResponse.sectionId, input.sectionId)));
+    if (existing) {
+      await tx
+        .update(schema.caseResponse)
+        .set({ userId: input.userId, values: input.values, completedAt: now })
+        .where(eq(schema.caseResponse.id, existing.id));
+    } else {
+      await tx.insert(schema.caseResponse).values({
+        id: newId("rsp"),
+        caseId: input.caseId,
+        sectionId: input.sectionId,
+        userId: input.userId,
+        values: input.values,
+        completedAt: now,
+      });
+    }
+    await tx.update(schema.caseFile).set({ updatedAt: now }).where(eq(schema.caseFile.id, input.caseId));
+    await audit(tx, input.caseId, now, input.userId, input.action, input.detail);
+    return "ok";
+  });
+}
+
+export async function requestApprovalRecord(input: {
+  caseId: string;
+  orgId: string;
+  userId: string;
+}): Promise<"ok" | "missing" | "locked" | "incomplete"> {
+  return getDb().transaction(async (tx) => {
+    const [file] = await tx
+      .select()
+      .from(schema.caseFile)
+      .where(and(eq(schema.caseFile.id, input.caseId), eq(schema.caseFile.organizationId, input.orgId)))
+      .for("update");
+    if (!file) return "missing";
+    if (file.status !== "open" && file.status !== "returned") return "locked";
+    const sections = await tx
+      .select({ id: schema.formSection.id })
+      .from(schema.formSection)
+      .where(eq(schema.formSection.formId, file.formId));
+    const responses = await tx
+      .select({ sectionId: schema.caseResponse.sectionId })
+      .from(schema.caseResponse)
+      .where(eq(schema.caseResponse.caseId, file.id));
+    const done = new Set(responses.map((response) => response.sectionId));
+    if (sections.some((section) => !done.has(section.id))) return "incomplete";
+    const now = new Date();
+    await tx.delete(schema.caseApproval).where(eq(schema.caseApproval.caseId, file.id));
+    await tx
+      .update(schema.caseFile)
+      .set({ status: "approving", updatedAt: now })
+      .where(eq(schema.caseFile.id, file.id));
+    await audit(tx, file.id, now, input.userId, "Sent for approval", "Every section is complete.");
+    return "ok";
+  });
+}
+
+export async function signCase(input: {
+  caseId: string;
+  orgId: string;
+  userId: string;
+  roleIds: string[];
+  stepId: string;
+  comment: string;
+}): Promise<"ok" | "missing" | "locked" | "order" | "role"> {
+  return getDb().transaction(async (tx) => {
+    const [file] = await tx
+      .select()
+      .from(schema.caseFile)
+      .where(and(eq(schema.caseFile.id, input.caseId), eq(schema.caseFile.organizationId, input.orgId)))
+      .for("update");
+    if (!file) return "missing";
+    if (file.status !== "approving") return "locked";
+    const steps = await tx
+      .select()
+      .from(schema.formApprover)
+      .where(eq(schema.formApprover.formId, file.formId))
+      .orderBy(asc(schema.formApprover.position));
+    const done = await tx.select().from(schema.caseApproval).where(eq(schema.caseApproval.caseId, file.id));
+    const next = steps.find((step) => !done.some((approval) => approval.stepId === step.id));
+    if (!next || next.id !== input.stepId) return "order";
+    if (!input.roleIds.includes(next.roleId)) return "role";
+    const [role] = await tx.select().from(schema.officeRole).where(eq(schema.officeRole.id, next.roleId));
+    const now = new Date();
+    await tx.insert(schema.caseApproval).values({
+      id: newId("apr"),
+      caseId: file.id,
+      stepId: next.id,
+      userId: input.userId,
+      decision: "signed",
+      comment: input.comment,
+      signedAt: now,
+    });
+    await audit(
+      tx,
+      file.id,
+      now,
+      input.userId,
+      `Signed as ${role?.name ?? "approver"}`,
+      input.comment || "Signed without a note.",
+    );
+    const remaining = steps.filter((step) => step.id !== next.id && !done.some((approval) => approval.stepId === step.id));
+    if (remaining.length === 0) {
+      const responses = await tx.select().from(schema.caseResponse).where(eq(schema.caseResponse.caseId, file.id));
+      const hash = hashCase({
+        id: file.id,
+        formId: file.formId,
+        responses: responses.map((response) => ({
+          sectionId: response.sectionId,
+          userId: response.userId,
+          completedAt: iso(response.completedAt),
+          values: response.values,
+        })),
+        approvals: [
+          ...done.map((approval) => ({
+            stepId: approval.stepId,
+            userId: approval.userId,
+            decision: "signed" as const,
+            comment: approval.comment,
+            signedAt: iso(approval.signedAt),
+          })),
+          {
+            stepId: next.id,
+            userId: input.userId,
+            decision: "signed" as const,
+            comment: input.comment,
+            signedAt: iso(now),
+          },
+        ],
+      });
+      await tx
+        .update(schema.caseFile)
+        .set({ status: "sealed" satisfies CaseStatus, updatedAt: now })
+        .where(eq(schema.caseFile.id, file.id));
+      await tx.insert(schema.seal).values({
+        caseId: file.id,
+        code: sealCode(hash),
+        hash,
+        sealedAt: now,
+        sealedBy: input.userId,
+      });
+      await audit(tx, file.id, now, input.userId, "Sealed", "The record was sealed and given a verification code.");
+    } else {
+      await tx.update(schema.caseFile).set({ updatedAt: now }).where(eq(schema.caseFile.id, file.id));
+    }
+    return "ok";
+  });
+}
+
+export async function returnCaseRecord(input: {
+  caseId: string;
+  orgId: string;
+  userId: string;
+  roleIds: string[];
+  admin: boolean;
+  comment: string;
+}): Promise<"ok" | "missing" | "locked" | "forbidden"> {
+  return getDb().transaction(async (tx) => {
+    const [file] = await tx
+      .select()
+      .from(schema.caseFile)
+      .where(and(eq(schema.caseFile.id, input.caseId), eq(schema.caseFile.organizationId, input.orgId)))
+      .for("update");
+    if (!file) return "missing";
+    if (file.status !== "approving") return "locked";
+    const steps = await tx
+      .select()
+      .from(schema.formApprover)
+      .where(eq(schema.formApprover.formId, file.formId))
+      .orderBy(asc(schema.formApprover.position));
+    const done = await tx
+      .select({ stepId: schema.caseApproval.stepId })
+      .from(schema.caseApproval)
+      .where(eq(schema.caseApproval.caseId, file.id));
+    const next = steps.find((step) => !done.some((approval) => approval.stepId === step.id));
+    const holds = next ? input.roleIds.includes(next.roleId) : false;
+    if (!input.admin && !holds) return "forbidden";
+    const now = new Date();
+    await tx.delete(schema.caseApproval).where(eq(schema.caseApproval.caseId, file.id));
+    await tx
+      .update(schema.caseFile)
+      .set({ status: "returned", updatedAt: now })
+      .where(eq(schema.caseFile.id, file.id));
+    await audit(tx, file.id, now, input.userId, "Returned", input.comment);
+    return "ok";
+  });
+}
+
+export async function createInviteRecord(input: {
+  caseId: string;
+  orgId: string;
+  sectionId: string;
+  userId: string;
+}): Promise<"ok" | "missing" | "sealed"> {
+  return getDb().transaction(async (tx) => {
+    const [file] = await tx
+      .select()
+      .from(schema.caseFile)
+      .where(and(eq(schema.caseFile.id, input.caseId), eq(schema.caseFile.organizationId, input.orgId)));
+    if (!file) return "missing";
+    if (file.status === "sealed") return "sealed";
+    const [section] = await tx
+      .select({ id: schema.formSection.id })
+      .from(schema.formSection)
+      .where(and(eq(schema.formSection.id, input.sectionId), eq(schema.formSection.formId, file.formId)));
+    if (!section) return "missing";
+    const [existing] = await tx
+      .select({ token: schema.invite.token })
+      .from(schema.invite)
+      .where(and(eq(schema.invite.caseId, input.caseId), eq(schema.invite.sectionId, input.sectionId)));
+    if (existing) return "ok";
+    await tx.insert(schema.invite).values({
+      token: newId("inv"),
+      caseId: input.caseId,
+      sectionId: input.sectionId,
+      createdBy: input.userId,
+      createdAt: new Date(),
+    });
+    return "ok";
+  });
+}
+
+export async function proposeAgreementRecord(input: {
+  orgId: string;
+  userId: string;
+  partnerOrgId: string;
+  direction: ShareDirection;
+  purpose: string;
+  terms: string;
+  datasets: DatasetShare[];
+}) {
+  const now = new Date();
+  const id = newId("agr");
+  await getDb().transaction(async (tx) => {
+    await tx.insert(schema.agreement).values({
+      id,
+      proposerOrgId: input.orgId,
+      partnerOrgId: input.partnerOrgId,
+      status: "proposed",
+      direction: input.direction,
+      purpose: input.purpose,
+      terms: input.terms,
+      createdBy: input.userId,
+      createdAt: now,
+    });
+    for (const dataset of input.datasets) {
+      const datasetId = newId("set");
+      await tx.insert(schema.agreementDataset).values({
+        id: datasetId,
+        agreementId: id,
+        organizationId: dataset.orgId,
+        formId: dataset.formId,
+      });
+      if (dataset.fieldIds.length) {
+        await tx.insert(schema.agreementField).values(
+          dataset.fieldIds.map((fieldId) => ({ datasetId, fieldId })),
+        );
+      }
+    }
+  });
+}
+
+export async function decideAgreementRecord(input: {
+  id: string;
+  orgId: string;
+  decision: string;
+}): Promise<"ok" | "bad"> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx.select().from(schema.agreement).where(eq(schema.agreement.id, input.id)).for("update");
+    if (!current) return "bad";
+    const now = new Date();
+    if (input.decision === "revoke") {
+      const party = current.proposerOrgId === input.orgId || current.partnerOrgId === input.orgId;
+      if (!party || current.status !== "active") return "bad";
+      await tx
+        .update(schema.agreement)
+        .set({ status: "revoked", decidedAt: now })
+        .where(eq(schema.agreement.id, current.id));
+      return "ok";
+    }
+    if (current.partnerOrgId !== input.orgId || current.status !== "proposed") return "bad";
+    if (input.decision !== "active" && input.decision !== "declined") return "bad";
+    await tx
+      .update(schema.agreement)
+      .set({ status: input.decision, decidedAt: now })
+      .where(eq(schema.agreement.id, current.id));
+    return "ok";
+  });
+}
+
+export async function noteAccess(input: { userId: string; orgId: string }) {
+  const database = getDb();
+  const now = new Date();
+  const rows = await database
+    .select({
+      id: schema.agreement.id,
+      proposerOrgId: schema.agreement.proposerOrgId,
+      partnerOrgId: schema.agreement.partnerOrgId,
+    })
+    .from(schema.agreement)
+    .where(eq(schema.agreement.status, "active"));
+  const active = rows.filter(
+    (agreement) => agreement.proposerOrgId === input.orgId || agreement.partnerOrgId === input.orgId,
+  );
+  if (!active.length) return;
+  const datasets = await database
+    .select()
+    .from(schema.agreementDataset)
+    .where(
+      inArray(
+        schema.agreementDataset.agreementId,
+        active.map((agreement) => agreement.id),
+      ),
+    );
+  const orgs = await database.select().from(schema.organization);
+  const recent = await database
+    .select()
+    .from(schema.accessEvent)
+    .where(eq(schema.accessEvent.actorId, input.userId));
+  for (const agreement of active) {
+    const shares = datasets.filter((dataset) => dataset.agreementId === agreement.id && dataset.organizationId !== input.orgId);
+    if (!shares.length) continue;
+    const already = recent.find(
+      (event) => event.agreementId === agreement.id && now.getTime() - event.at.getTime() < 60_000,
+    );
+    if (already) continue;
+    const partnerId = agreement.proposerOrgId === input.orgId ? agreement.partnerOrgId : agreement.proposerOrgId;
+    const partner = orgs.find((org) => org.id === partnerId);
+    await database.insert(schema.accessEvent).values({
+      id: newId("acc"),
+      at: now,
+      actorId: input.userId,
+      agreementId: agreement.id,
+      detail: `Opened ${partner?.name ?? "a partner"} records under this agreement.`,
+    });
+  }
+  const log = await database
+    .select({ id: schema.accessEvent.id })
+    .from(schema.accessEvent)
+    .orderBy(asc(schema.accessEvent.at));
+  if (log.length > 300) {
+    await database.delete(schema.accessEvent).where(
+      inArray(
+        schema.accessEvent.id,
+        log.slice(0, log.length - 300).map((event) => event.id),
+      ),
+    );
+  }
+}
+
+export async function roleNameInUse(orgId: string, name: string) {
+  const [row] = await getDb()
+    .select({ id: schema.officeRole.id })
+    .from(schema.officeRole)
+    .where(and(eq(schema.officeRole.organizationId, orgId), eq(schema.officeRole.name, name)));
+  return Boolean(row);
 }

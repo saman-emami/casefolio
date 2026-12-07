@@ -10,7 +10,7 @@ export const metadata = { title: "Verification" };
 
 export default async function VerifyPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const db = readDb();
+  const db = await readDb();
   const normalized = decodeURIComponent(code).toUpperCase();
   const file = db.cases.find((item) => item.seal?.code.toUpperCase() === normalized);
   if (!file || !file.seal) notFound();

@@ -19,7 +19,7 @@ export default async function AgreementsPage({
   const session = await getSession();
   if (!session) redirect("/login");
   const { error } = await searchParams;
-  const db = readDb();
+  const db = await readDb();
   const agreements = db.agreements
     .filter(
       (agreement) =>

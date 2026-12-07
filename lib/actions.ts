@@ -1,11 +1,31 @@
 "use server";
 
+import { isAPIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { hashCase, hashPassword, newId, sealCode, verifyPassword } from "./crypto";
-import { audit, readDb, updateDb } from "./db";
-import { nextApproval } from "./queries";
-import { clearSession, getSession, safeNext, setSession } from "./session";
+import { auth } from "./auth";
+import {
+  addColleague,
+  createInviteRecord,
+  createOfficeForUser,
+  createRole,
+  decideAgreementRecord,
+  deleteRole,
+  insertForm,
+  noteAccess,
+  openCaseRecord,
+  proposeAgreementRecord,
+  readDb,
+  replaceForm,
+  requestApprovalRecord,
+  returnCaseRecord,
+  roleNameInUse,
+  saveSectionResponse,
+  setColleague,
+  signCase,
+} from "./db";
+import { getSession, safeNext } from "./session";
 import type { DatasetShare, FormTemplate, Section, ShareDirection } from "./types";
 
 function bounce(path: string, message: string): never {
@@ -22,12 +42,14 @@ export async function login(
 ): Promise<{ error: string }> {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
-  const db = readDb();
-  const user = db.users.find((item) => item.email === email);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
-    return { error: "That email and password do not match." };
+  try {
+    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+  } catch (error) {
+    if (isAPIError(error) || error instanceof Error) {
+      return { error: "That email and password do not match." };
+    }
+    throw error;
   }
-  await setSession(user.id);
   redirect(safeNext(formData.get("next")));
 }
 
@@ -44,35 +66,39 @@ export async function signup(
   const sector = String(formData.get("sector") || "").trim();
   const city = String(formData.get("city") || "").trim();
   if (!name || !email || !orgName || !sector || !city || !title) {
-    return { error: "Fill in every field except national ID, which can wait." };
+    return { error: "Fill in every field except the ID number, which can wait." };
   }
   if (password.length < 6) {
     return { error: "Use a password of at least 6 characters." };
   }
-  const existing = readDb().users.some((user) => user.email === email);
-  if (existing) return { error: "An account with that email already exists." };
-  const orgId = newId("org");
-  const userId = newId("user");
-  updateDb((db) => {
-    db.orgs.push({ id: orgId, name: orgName, sector, city });
-    db.users.push({
-      id: userId,
-      name,
-      email,
-      passwordHash: hashPassword(password),
-      nationalId,
-      phone: "",
-      orgId,
-      role: "admin",
+  try {
+    const result = await auth.api.signUpEmail({
+      body: { name, email, password, title, nationalId, phone: "" },
+      headers: await headers(),
+    });
+    await createOfficeForUser({
+      userId: result.user.id,
+      orgName,
+      sector,
+      city,
       title,
     });
-  });
-  await setSession(userId);
+  } catch (error) {
+    if (isAPIError(error)) {
+      const taken = /exist/i.test(error.message) || error.body?.code === "USER_ALREADY_EXISTS";
+      return {
+        error: taken
+          ? "An account with that email already exists."
+          : "Could not create the office. Check the fields and try again.",
+      };
+    }
+    throw error;
+  }
   redirect("/dashboard");
 }
 
 export async function logout() {
-  await clearSession();
+  await auth.api.signOut({ headers: await headers() });
   redirect("/");
 }
 
@@ -80,31 +106,12 @@ export async function createForm() {
   const session = await getSession();
   if (!session) redirect("/login");
   if (session.user.role !== "admin") bounce("/forms", "Only an administrator can design forms.");
-  const now = new Date().toISOString();
-  const id = newId("form");
-  updateDb((db) => {
-    db.forms.push({
-      id,
-      orgId: session.org.id,
-      title: "Untitled form",
-      description: "",
-      status: "draft",
-      createdAt: now,
-      updatedAt: now,
-      sections: [
-        {
-          id: newId("sec"),
-          title: "Applicant",
-          description: "",
-          filledBy: "Applicant",
-          fields: [
-            { id: newId("fld"), label: "Full name", type: "text", required: true },
-          ],
-        },
-      ],
-      approvers: [{ id: newId("step"), role: "Registrar", order: 1 }],
-    });
-  });
+  const db = await readDb();
+  const roles = db.roles.filter((role) => role.orgId === session.org.id);
+  const held = roles.find((role) => session.user.roleIds.includes(role.id));
+  const role = held ?? roles[0];
+  if (!role) bounce("/people", "Add a role before designing a form.");
+  const id = await insertForm({ orgId: session.org.id, userId: session.user.id, roleId: role.id });
   redirect(`/forms/${id}`);
 }
 
@@ -114,7 +121,7 @@ export async function saveForm(input: {
   description: string;
   status: "draft" | "published";
   sections: Section[];
-  approvers: { id: string; role: string }[];
+  approvers: { id: string; roleId: string }[];
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Sign in again." };
@@ -127,8 +134,8 @@ export async function saveForm(input: {
     return { ok: false, error: "A form needs at least one section." };
   }
   for (const section of input.sections) {
-    if (!section.title.trim() || !section.filledBy.trim()) {
-      return { ok: false, error: "Every section needs a title and the person who fills it." };
+    if (!section.title.trim() || !section.roleId) {
+      return { ok: false, error: "Every section needs a title and a role." };
     }
     if (section.fields.length === 0) {
       return { ok: false, error: `“${section.title}” needs at least one field.` };
@@ -140,20 +147,19 @@ export async function saveForm(input: {
       }
     }
   }
-  if (input.approvers.length === 0 || input.approvers.some((step) => !step.role.trim())) {
-    return { ok: false, error: "Add at least one approver, with a role." };
+  if (input.approvers.length === 0 || input.approvers.some((step) => !step.roleId)) {
+    return { ok: false, error: "Add at least one approver, and choose their role." };
   }
-  const found = updateDb((db) => {
-    const form = db.forms.find((item) => item.id === input.id && item.orgId === session.org.id);
-    if (!form) return false;
-    form.title = title;
-    form.description = input.description.trim();
-    form.status = input.status;
-    form.sections = input.sections.map((section) => ({
+  const result = await replaceForm({
+    id: input.id,
+    orgId: session.org.id,
+    title,
+    description: input.description.trim(),
+    status: input.status,
+    sections: input.sections.map((section) => ({
       ...section,
       title: section.title.trim(),
       description: section.description.trim(),
-      filledBy: section.filledBy.trim(),
       fields: section.fields.map((field) => ({
         ...field,
         label: field.label.trim(),
@@ -162,16 +168,11 @@ export async function saveForm(input: {
             ? (field.options || []).map((option) => option.trim()).filter(Boolean)
             : undefined,
       })),
-    }));
-    form.approvers = input.approvers.map((step, index) => ({
-      id: step.id,
-      role: step.role.trim(),
-      order: index + 1,
-    }));
-    form.updatedAt = new Date().toISOString();
-    return true;
+    })),
+    approvers: input.approvers,
   });
-  if (!found) return { ok: false, error: "That form is not in your office." };
+  if (result === "missing") return { ok: false, error: "That form is not in your office." };
+  if (result === "role") return { ok: false, error: "Choose a role from this office." };
   refresh([`/forms/${input.id}`, "/forms"]);
   return { ok: true };
 }
@@ -180,42 +181,18 @@ export async function openCase(formData: FormData) {
   const session = await getSession();
   if (!session) redirect("/login");
   const formId = String(formData.get("formId") || "");
-  const db = readDb();
+  const db = await readDb();
   const form = db.forms.find((item) => item.id === formId && item.orgId === session.org.id);
   if (!form || form.status !== "published") {
     bounce("/forms", "Publish the form before opening a case.");
   }
-  const id = newId("case");
-  const now = new Date().toISOString();
-  updateDb((store) => {
-    store.cases.push({
-      id,
-      orgId: session.org.id,
-      formId,
-      title: form.title,
-      status: "open",
-      responses: [],
-      approvals: [],
-      audit: [
-        audit(store, {
-          actorId: session.user.id,
-          action: "Opened",
-          detail: `Case opened from ${form.title}.`,
-        }),
-      ],
-      createdBy: session.user.id,
-      createdAt: now,
-      updatedAt: now,
-    });
+  const id = await openCaseRecord({
+    orgId: session.org.id,
+    userId: session.user.id,
+    formId,
+    title: form.title,
   });
   redirect(`/cases/${id}`);
-}
-
-function ownedCase(caseId: string, orgId: string) {
-  const db = readDb();
-  const file = db.cases.find((item) => item.id === caseId && item.orgId === orgId);
-  const form = file ? db.forms.find((item) => item.id === file.formId) : undefined;
-  return { file, form };
 }
 
 export async function saveSection(formData: FormData) {
@@ -225,47 +202,34 @@ export async function saveSection(formData: FormData) {
   const sectionId = String(formData.get("sectionId") || "");
   const token = String(formData.get("token") || "");
   const back = token ? `/fill/${token}` : `/cases/${caseId}`;
-  const db = readDb();
+  const db = await readDb();
   const file = db.cases.find((item) => item.id === caseId);
   const form = file ? db.forms.find((item) => item.id === file.formId) : undefined;
   const section = form?.sections.find((item) => item.id === sectionId);
   if (!file || !form || !section) bounce(back, "That section is no longer on the form.");
-  const sameOffice = file.orgId === session.org.id;
-  const invited = token
-    ? db.invites.some((invite) => invite.token === token && invite.caseId === caseId && invite.sectionId === sectionId)
-    : false;
-  if (!sameOffice && !invited) bounce("/dashboard", "You do not have this section.");
-  if (file.status === "sealed" || file.status === "approving") {
-    bounce(back, "This file is locked while it is in approval or already sealed.");
-  }
   const values: Record<string, string> = {};
   for (const field of section.fields) {
     const value = String(formData.get(`f_${field.id}`) ?? "").trim();
     if (field.required && !value) bounce(back, `“${field.label}” is required.`);
     values[field.id] = value;
   }
-  const now = new Date().toISOString();
-  updateDb((store) => {
-    const current = store.cases.find((item) => item.id === caseId);
-    if (!current) return;
-    const next = {
-      sectionId,
-      userId: session.user.id,
-      values,
-      completedAt: now,
-    };
-    const index = current.responses.findIndex((item) => item.sectionId === sectionId);
-    if (index >= 0) current.responses[index] = next;
-    else current.responses.push(next);
-    current.updatedAt = now;
-    current.audit.push(
-      audit(store, {
-        actorId: session.user.id,
-        action: `Completed ${section.title}`,
-        detail: sameOffice ? "Completed inside the office." : "Filled from an invite link.",
-      }),
-    );
+  const sameOffice = file.orgId === session.org.id;
+  const result = await saveSectionResponse({
+    caseId,
+    sectionId,
+    userId: session.user.id,
+    orgId: session.org.id,
+    roleIds: session.user.roleIds,
+    token,
+    values,
+    action: `Completed ${section.title}`,
+    detail: sameOffice ? "Completed inside the office." : "Filled from an invite link.",
   });
+  if (result === "locked") bounce(back, "This file is locked while it is in approval or already sealed.");
+  if (result === "forbidden") {
+    bounce(back, `Only someone who holds ${section.filledBy} can fill this part.`);
+  }
+  if (result === "missing") bounce(back, "That section is no longer on the form.");
   refresh([`/cases/${caseId}`, back, "/cases", "/dashboard"]);
   redirect(sameOffice ? `/cases/${caseId}` : `${back}?done=1`);
 }
@@ -274,32 +238,27 @@ export async function requestApproval(formData: FormData) {
   const session = await getSession();
   if (!session) redirect("/login");
   const caseId = String(formData.get("caseId") || "");
-  const { file, form } = ownedCase(caseId, session.org.id);
-  if (!file || !form) bounce("/cases", "That case is not in your office.");
-  if (file.status !== "open" && file.status !== "returned") {
-    bounce(`/cases/${caseId}`, "This case is not waiting to be sent.");
-  }
-  const missing = form.sections.filter(
-    (section) => !file.responses.some((response) => response.sectionId === section.id),
-  );
-  if (missing.length) {
-    bounce(`/cases/${caseId}`, `Still waiting on ${missing.map((section) => section.title).join(", ")}.`);
-  }
-  const now = new Date().toISOString();
-  updateDb((store) => {
-    const current = store.cases.find((item) => item.id === caseId);
-    if (!current) return;
-    current.status = "approving";
-    current.approvals = [];
-    current.updatedAt = now;
-    current.audit.push(
-      audit(store, {
-        actorId: session.user.id,
-        action: "Sent for approval",
-        detail: "Every section is complete.",
-      }),
-    );
+  const result = await requestApprovalRecord({
+    caseId,
+    orgId: session.org.id,
+    userId: session.user.id,
   });
+  if (result === "missing") bounce("/cases", "That case is not in your office.");
+  if (result === "locked") bounce(`/cases/${caseId}`, "This case is not waiting to be sent.");
+  if (result === "incomplete") {
+    const db = await readDb();
+    const file = db.cases.find((item) => item.id === caseId);
+    const form = file ? db.forms.find((item) => item.id === file.formId) : undefined;
+    const missing = form?.sections.filter(
+      (section) => !file?.responses.some((response) => response.sectionId === section.id),
+    );
+    bounce(
+      `/cases/${caseId}`,
+      missing?.length
+        ? `Still waiting on ${missing.map((section) => section.title).join(", ")}.`
+        : "Every part has to be filled first.",
+    );
+  }
   refresh([`/cases/${caseId}`, "/cases", "/dashboard"]);
   redirect(`/cases/${caseId}`);
 }
@@ -310,57 +269,18 @@ export async function signStep(formData: FormData) {
   const caseId = String(formData.get("caseId") || "");
   const stepId = String(formData.get("stepId") || "");
   const comment = String(formData.get("comment") || "").trim();
-  if (session.user.role !== "admin") {
-    bounce(`/cases/${caseId}`, "Only an administrator of this office can sign.");
-  }
-  const { file, form } = ownedCase(caseId, session.org.id);
-  if (!file || !form) bounce("/cases", "That case is not in your office.");
-  if (file.status !== "approving") bounce(`/cases/${caseId}`, "This case is not ready for a signature.");
-  const step = nextApproval(form, file);
-  if (!step || step.id !== stepId) {
-    bounce(`/cases/${caseId}`, "Someone else must sign before this step.");
-  }
-  const now = new Date().toISOString();
-  updateDb((store) => {
-    const current = store.cases.find((item) => item.id === caseId);
-    const currentForm = current
-      ? store.forms.find((item) => item.id === current.formId)
-      : undefined;
-    if (!current || !currentForm) return;
-    current.approvals.push({
-      stepId,
-      userId: session.user.id,
-      decision: "signed",
-      comment,
-      signedAt: now,
-    });
-    current.updatedAt = now;
-    current.audit.push(
-      audit(store, {
-        actorId: session.user.id,
-        action: `Signed as ${step.role}`,
-        detail: comment || "Signed without a note.",
-      }),
-    );
-    const following = nextApproval(currentForm, current);
-    if (!following) {
-      const hash = hashCase(current);
-      current.status = "sealed";
-      current.seal = {
-        code: sealCode(hash),
-        hash,
-        sealedAt: now,
-        sealedBy: session.user.id,
-      };
-      current.audit.push(
-        audit(store, {
-          actorId: session.user.id,
-          action: "Sealed",
-          detail: "The record was sealed and given a verification code.",
-        }),
-      );
-    }
+  const result = await signCase({
+    caseId,
+    orgId: session.org.id,
+    userId: session.user.id,
+    roleIds: session.user.roleIds,
+    stepId,
+    comment,
   });
+  if (result === "missing") bounce("/cases", "That case is not in your office.");
+  if (result === "locked") bounce(`/cases/${caseId}`, "This case is not ready for a signature.");
+  if (result === "order") bounce(`/cases/${caseId}`, "Someone else must sign before this step.");
+  if (result === "role") bounce(`/cases/${caseId}`, "You do not hold the role this step asks for.");
   refresh([`/cases/${caseId}`, "/cases", "/records", "/dashboard", "/network"]);
   redirect(`/cases/${caseId}`);
 }
@@ -371,26 +291,19 @@ export async function returnCase(formData: FormData) {
   const caseId = String(formData.get("caseId") || "");
   const comment = String(formData.get("comment") || "").trim();
   if (!comment) bounce(`/cases/${caseId}`, "Say what needs to change before you return the file.");
-  if (session.user.role !== "admin") bounce(`/cases/${caseId}`, "Only an administrator can return a file.");
-  const { file } = ownedCase(caseId, session.org.id);
-  if (!file || file.status !== "approving") {
-    bounce(`/cases/${caseId}`, "Only a file in approval can be returned.");
-  }
-  const now = new Date().toISOString();
-  updateDb((store) => {
-    const current = store.cases.find((item) => item.id === caseId);
-    if (!current) return;
-    current.status = "returned";
-    current.approvals = [];
-    current.updatedAt = now;
-    current.audit.push(
-      audit(store, {
-        actorId: session.user.id,
-        action: "Returned",
-        detail: comment,
-      }),
-    );
+  const result = await returnCaseRecord({
+    caseId,
+    orgId: session.org.id,
+    userId: session.user.id,
+    roleIds: session.user.roleIds,
+    admin: session.user.role === "admin",
+    comment,
   });
+  if (result === "missing") bounce("/cases", "That case is not in your office.");
+  if (result === "locked") bounce(`/cases/${caseId}`, "Only a file in approval can be returned.");
+  if (result === "forbidden") {
+    bounce(`/cases/${caseId}`, "Only an administrator, or the person holding this step, can return the file.");
+  }
   refresh([`/cases/${caseId}`, "/cases", "/dashboard"]);
   redirect(`/cases/${caseId}`);
 }
@@ -400,23 +313,14 @@ export async function createInvite(formData: FormData) {
   if (!session) redirect("/login");
   const caseId = String(formData.get("caseId") || "");
   const sectionId = String(formData.get("sectionId") || "");
-  const { file, form } = ownedCase(caseId, session.org.id);
-  const section = form?.sections.find((item) => item.id === sectionId);
-  if (!file || !section) bounce("/cases", "That section is not in your office.");
-  if (file.status === "sealed") bounce(`/cases/${caseId}`, "A sealed file does not take new links.");
-  updateDb((store) => {
-    const exists = store.invites.find(
-      (invite) => invite.caseId === caseId && invite.sectionId === sectionId,
-    );
-    if (exists) return;
-    store.invites.push({
-      token: newId("inv"),
-      caseId,
-      sectionId,
-      createdBy: session.user.id,
-      createdAt: new Date().toISOString(),
-    });
+  const result = await createInviteRecord({
+    caseId,
+    orgId: session.org.id,
+    sectionId,
+    userId: session.user.id,
   });
+  if (result === "missing") bounce("/cases", "That section is not in your office.");
+  if (result === "sealed") bounce(`/cases/${caseId}`, "A sealed file does not take new links.");
   refresh([`/cases/${caseId}`]);
   redirect(`/cases/${caseId}`);
 }
@@ -442,7 +346,7 @@ export async function proposeAgreement(
   if (input.partnerOrgId === session.org.id) {
     return { ok: false, error: "Pick another office." };
   }
-  const db = readDb();
+  const db = await readDb();
   const partner = db.orgs.find((org) => org.id === input.partnerOrgId);
   if (!partner) return { ok: false, error: "That office is not on this pilot." };
   const datasets: DatasetShare[] = [];
@@ -485,19 +389,14 @@ export async function proposeAgreement(
   if (datasets.some((dataset) => dataset.fieldIds.length === 0)) {
     return { ok: false, error: "One of the chosen fields is not on that form." };
   }
-  updateDb((store) => {
-    store.agreements.push({
-      id: newId("agr"),
-      proposerOrgId: session.org.id,
-      partnerOrgId: partner.id,
-      status: "proposed",
-      direction: input.direction,
-      datasets,
-      purpose,
-      terms,
-      createdBy: session.user.id,
-      createdAt: new Date().toISOString(),
-    });
+  await proposeAgreementRecord({
+    orgId: session.org.id,
+    userId: session.user.id,
+    partnerOrgId: partner.id,
+    direction: input.direction,
+    purpose,
+    terms,
+    datasets,
   });
   refresh(["/agreements", "/dashboard"]);
   return { ok: true };
@@ -511,26 +410,11 @@ function knownFields(form: FormTemplate, fieldIds: string[]) {
 export async function decideAgreement(formData: FormData) {
   const session = await getSession();
   if (!session) redirect("/login");
-  const id = String(formData.get("id") || "");
-  const decision = String(formData.get("decision") || "");
   if (session.user.role !== "admin") bounce("/agreements", "Only an administrator can decide.");
-  const now = new Date().toISOString();
-  const result = updateDb((db) => {
-    const agreement = db.agreements.find((item) => item.id === id);
-    if (!agreement) return "missing";
-    if (decision === "revoke") {
-      const party =
-        agreement.proposerOrgId === session.org.id || agreement.partnerOrgId === session.org.id;
-      if (!party || agreement.status !== "active") return "bad";
-      agreement.status = "revoked";
-      agreement.decidedAt = now;
-      return "ok";
-    }
-    if (agreement.partnerOrgId !== session.org.id || agreement.status !== "proposed") return "bad";
-    if (decision !== "active" && decision !== "declined") return "bad";
-    agreement.status = decision;
-    agreement.decidedAt = now;
-    return "ok";
+  const result = await decideAgreementRecord({
+    id: String(formData.get("id") || ""),
+    orgId: session.org.id,
+    decision: String(formData.get("decision") || ""),
   });
   if (result !== "ok") bounce("/agreements", "That agreement can no longer be changed.");
   refresh(["/agreements", "/network", "/dashboard"]);
@@ -540,34 +424,79 @@ export async function decideAgreement(formData: FormData) {
 export async function noteNetworkView() {
   const session = await getSession();
   if (!session) return;
-  const now = Date.now();
-  updateDb((db) => {
-    const active = db.agreements.filter(
-      (agreement) =>
-        agreement.status === "active" &&
-        (agreement.proposerOrgId === session.org.id ||
-          agreement.partnerOrgId === session.org.id) &&
-        agreement.datasets.some((dataset) => dataset.orgId !== session.org.id),
-    );
-    for (const agreement of active) {
-      const recent = db.accessLog.find((event) => {
-        if (event.actorId !== session.user.id || event.agreementId !== agreement.id) return false;
-        return now - new Date(event.at).getTime() < 60_000;
-      });
-      if (recent) continue;
-      const partnerId =
-        agreement.proposerOrgId === session.org.id
-          ? agreement.partnerOrgId
-          : agreement.proposerOrgId;
-      const partner = db.orgs.find((org) => org.id === partnerId);
-      db.accessLog.push({
-        id: newId("acc"),
-        at: new Date().toISOString(),
-        actorId: session.user.id,
-        agreementId: agreement.id,
-        detail: `Opened ${partner?.name ?? "a partner"} records under this agreement.`,
-      });
-    }
-    if (db.accessLog.length > 300) db.accessLog.splice(0, db.accessLog.length - 300);
+  await noteAccess({ userId: session.user.id, orgId: session.org.id });
+}
+
+export async function addPerson(formData: FormData) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  if (session.user.role !== "admin") bounce("/people", "Only an administrator can add someone.");
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const password = String(formData.get("password") || "");
+  const title = String(formData.get("title") || "").trim();
+  const access = String(formData.get("access") || "member");
+  const roleIds = formData.getAll("roleId").map(String);
+  if (!name || !email || !title) bounce("/people", "A person needs a name, an email, and a job title.");
+  if (password.length < 6) bounce("/people", "Use a password of at least 6 characters.");
+  if (access !== "admin" && access !== "member") bounce("/people", "Choose member or administrator.");
+  const result = await addColleague({
+    orgId: session.org.id,
+    name,
+    email,
+    password,
+    title,
+    access,
+    roleIds,
   });
+  if (result === "email") bounce("/people", "An account with that email already exists.");
+  if (result === "role") bounce("/people", "Choose roles from this office.");
+  refresh(["/people"]);
+  redirect("/people");
+}
+
+export async function savePerson(formData: FormData) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  if (session.user.role !== "admin") bounce("/people", "Only an administrator can change access.");
+  const userId = String(formData.get("userId") || "");
+  const access = String(formData.get("access") || "");
+  const roleIds = formData.getAll("roleId").map(String);
+  if (access !== "admin" && access !== "member") bounce("/people", "Choose member or administrator.");
+  const result = await setColleague({
+    orgId: session.org.id,
+    userId,
+    access,
+    roleIds,
+  });
+  if (result === "missing") bounce("/people", "That person is not in your office.");
+  if (result === "last-admin") {
+    bounce("/people", "The office needs an administrator. Give someone else the job first.");
+  }
+  if (result === "role") bounce("/people", "Choose roles from this office.");
+  refresh(["/people", "/cases", "/forms"]);
+  redirect("/people");
+}
+
+export async function addRole(formData: FormData) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  if (session.user.role !== "admin") bounce("/people", "Only an administrator can add a role.");
+  const name = String(formData.get("name") || "").trim();
+  const description = String(formData.get("description") || "").trim();
+  if (!name) bounce("/people", "Give the role a name.");
+  if (await roleNameInUse(session.org.id, name)) bounce("/people", "This office already has that role.");
+  await createRole({ orgId: session.org.id, name, description });
+  refresh(["/people", "/forms"]);
+  redirect("/people");
+}
+
+export async function removeRole(formData: FormData) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  if (session.user.role !== "admin") bounce("/people", "Only an administrator can remove a role.");
+  const error = await deleteRole(session.org.id, String(formData.get("roleId") || ""));
+  if (error) bounce("/people", error);
+  refresh(["/people", "/forms"]);
+  redirect("/people");
 }

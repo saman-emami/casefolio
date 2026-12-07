@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import Link from "next/link";
 import { ErrorNote } from "./error-note";
+
+type RoleOption = { id: string; name: string; holders: string };
 
 type Editor = {
   id: string;
@@ -15,7 +18,7 @@ type Editor = {
   description: string;
   status: "draft" | "published";
   sections: Section[];
-  approvers: { id: string; role: string }[];
+  approvers: { id: string; roleId: string }[];
 };
 
 const types: { value: FieldType; label: string }[] = [
@@ -41,7 +44,7 @@ function move<T>(list: T[], index: number, dir: -1 | 1) {
   return next;
 }
 
-export function FormBuilder({ initial }: { initial: Editor }) {
+export function FormBuilder({ initial, roles }: { initial: Editor; roles: RoleOption[] }) {
   const [form, setForm] = useState<Editor>(initial);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -145,11 +148,29 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                 </label>
                 <label className="grid gap-1.5 text-sm">
                   Filled by
-                  <Input
-                    value={section.filledBy}
-                    onChange={(event) => patchSection(section.id, { filledBy: event.target.value })}
-                    placeholder="Applicant, guarantor, employer…"
-                  />
+                  <Select
+                    value={section.roleId}
+                    onValueChange={(value) => {
+                      const role = roles.find((item) => item.id === value);
+                      patchSection(section.id, { roleId: value, filledBy: role?.name ?? section.filledBy });
+                    }}
+                  >
+                    <SelectTrigger className="w-full" aria-label="Role that fills this part">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {roles.map((role) => (
+                        <SelectItem key={role.id} value={role.id}>
+                          {role.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-muted-foreground">
+                    {roles.find((role) => role.id === section.roleId)?.holders
+                      ? `${roles.find((role) => role.id === section.roleId)?.holders} can fill this part.`
+                      : "Nobody holds this role. Assign it on People, or send a link from the case."}
+                  </span>
                 </label>
               </div>
               <label className="mt-3 grid gap-1.5 text-sm">
@@ -249,7 +270,8 @@ export function FormBuilder({ initial }: { initial: Editor }) {
                     id: uid("sec"),
                     title: "New section",
                     description: "",
-                    filledBy: "Someone",
+                    roleId: roles[0].id,
+                    filledBy: roles[0].name,
                     fields: [{ id: uid("fld"), label: "Full name", type: "text", required: true }],
                   },
                 ],
@@ -263,26 +285,42 @@ export function FormBuilder({ initial }: { initial: Editor }) {
         <aside className="rounded-xl border border-border bg-card p-5 lg:sticky lg:top-6">
           <h2 className="text-base">Signatures</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Approvers are told in this order. The file seals itself after the last signature.
+            Only someone who holds the role can sign. The file seals itself after the last signature.
           </p>
           <ol className="mt-5 space-y-3">
             {form.approvers.map((step, index) => (
-              <li key={step.id} className="flex items-center gap-2">
+              <li key={step.id} className="grid grid-cols-[auto_1fr] items-center gap-2">
                 <span className="w-5 text-center text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-                <Input
-                  value={step.role}
-                  onChange={(event) =>
+                <Select
+                  value={step.roleId}
+                  onValueChange={(value) =>
                     setForm({
                       ...form,
                       approvers: form.approvers.map((item) =>
-                        item.id === step.id ? { ...item, role: event.target.value } : item,
+                        item.id === step.id ? { ...item, roleId: value } : item,
                       ),
                     })
                   }
-                />
+                >
+                  <SelectTrigger className="w-full" aria-label={`Role for signature ${index + 1}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roles.map((role) => (
+                      <SelectItem key={role.id} value={role.id}>
+                        {role.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </li>
             ))}
           </ol>
+          <p className="mt-3 text-xs text-muted-foreground">
+            <Link href="/people" className="underline">
+              Edit who holds these roles
+            </Link>
+          </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button
               type="button"
@@ -291,7 +329,7 @@ export function FormBuilder({ initial }: { initial: Editor }) {
               onClick={() =>
                 setForm({
                   ...form,
-                  approvers: [...form.approvers, { id: uid("step"), role: "Next approver" }],
+                  approvers: [...form.approvers, { id: uid("step"), roleId: roles[0].id }],
                 })
               }
             >

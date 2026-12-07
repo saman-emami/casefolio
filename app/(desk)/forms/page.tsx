@@ -18,7 +18,7 @@ export default async function FormsPage({
   const session = await getSession();
   if (!session) redirect("/login");
   const { error } = await searchParams;
-  const forms = readDb()
+  const forms = (await readDb())
     .forms.filter((form) => form.orgId === session.org.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
@@ -28,7 +28,7 @@ export default async function FormsPage({
         <div>
           <h1 className="text-4xl">Forms</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            A form is a sequence of parts, each written by a named role, then a sequence of signatures.
+            A form is a sequence of parts. Only the people who hold a part's role can fill it, then sign in order.
           </p>
         </div>
         {session.user.role === "admin" ? (

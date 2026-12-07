@@ -7,6 +7,7 @@ import {
   FolderOpenIcon,
   HandshakeIcon,
   LayoutDashboardIcon,
+  UsersIcon,
   WaypointsIcon,
 } from "lucide-react";
 import { NavDocuments } from "@/components/nav-documents";
@@ -57,6 +58,7 @@ export function AppSidebar({
             { title: "Forms", url: "/forms", icon: <FileTextIcon /> },
             { title: "Cases", url: "/cases", icon: <FolderOpenIcon /> },
             { title: "Records", url: "/records", icon: <ArchiveIcon /> },
+            { title: "People", url: "/people", icon: <UsersIcon /> },
           ]}
         />
         <NavDocuments

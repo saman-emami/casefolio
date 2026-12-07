@@ -16,7 +16,7 @@ export default async function CasesPage({
   const session = await getSession();
   if (!session) redirect("/login");
   const { error } = await searchParams;
-  const db = readDb();
+  const db = await readDb();
   const cases = db.cases
     .filter((file) => file.orgId === session.org.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
